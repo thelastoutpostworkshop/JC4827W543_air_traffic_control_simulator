@@ -17,7 +17,8 @@ void Controls::reset(bool closePair) {
 
 void Controls::layout() {
     // Retain the actual boxes on screen for the next touch event.
-    const bool showPath=selected>=0 && traffic.flights[selected].airborne();
+    const bool showPath=selected>=0 && (traffic.flights[selected].airborne() ||
+        traffic.flights[selected].stage==Stage::Takeoff || traffic.flights[selected].stage==Stage::Landing);
     if (showPath) Traffic::project(traffic.flights[selected],routeHeading(),path,PathSize);
     placeLabels(traffic.flights,labels,path,showPath?PathSize:0);
 }
@@ -25,15 +26,22 @@ void Controls::layout() {
 void Controls::cancel() {
     edit=Field::None;
     count=repeat=0;
-    held=canDrag=dragging=false;
+    held=canDrag=dragging=vectors=false;
 }
 
 bool Controls::advance(uint32_t deltaMs) {
     const Flight* f=selected>=0 ? &traffic.flights[selected] : nullptr;
     const int oldHeading=f ? f->heading() : 0;
     const bool returning=f && f->returning;
+    const auto& a=traffic.flights[Arrival];
+    const auto& d=traffic.flights[Departure];
+    const Stage beforeA=a.stage, beforeD=d.stage;
+    const int aSec=a.secondsLeft(), dSec=d.secondsLeft();
+    const bool slot=a.stage==Stage::Final && a.remainingMs>=RunwayMs;
     traffic.advance(deltaMs);
-    if (!f) return false;
+    runwayChanged=beforeA!=a.stage || beforeD!=d.stage || aSec!=a.secondsLeft() ||
+        dSec!=d.secondsLeft() || slot!=(a.stage==Stage::Final && a.remainingMs>=RunwayMs);
+    if (!f) return runwayChanged;
     if (f->returning && !returning) {
         canDrag=dragging=false;
         if (edit==Field::Heading) {
@@ -41,8 +49,9 @@ bool Controls::advance(uint32_t deltaMs) {
             repeat=0;
         }
     }
-    return returning!=f->returning ||
-        (edit==Field::None && !dragging && !returning && oldHeading!=f->heading());
+    return runwayChanged || returning!=f->returning ||
+        ((vectors || selected==Overflight) && edit==Field::None && !dragging &&
+         !returning && oldHeading!=f->heading());
 }
 
 Box Controls::choiceBox(int index) const {
@@ -56,6 +65,7 @@ int Controls::routeHeading() const {
 
 Action Controls::select(int id) {
     selected=id;
+    vectors=false;
     count=0;
     edit=Field::None;
     return id<0 ? Action::Changed : Action::Selected;
@@ -69,6 +79,26 @@ Action Controls::issue() {
     dragging=false;
     edit=Field::None;
     return accepted ? Action::Issued : Action::Changed;
+}
+
+Action Controls::runway(int x,int y) {
+    const Stage stage=traffic.flights[selected].stage;
+    if ((stage==Stage::Approach || stage==Stage::Departed) && VectorsButton.contains(x,y)) {
+        vectors=true;
+        return Action::Changed;
+    }
+    Clearance request;
+    if (stage==Stage::Approach && HoldButton.contains(x,y)) request=Clearance::Hold;
+    else if (stage==Stage::Approach && LandButton.contains(x,y)) request=Clearance::Land;
+    else if (stage==Stage::Ready && WaitButton.contains(x,y)) request=Clearance::Wait;
+    else if (stage==Stage::Ready && TakeoffButton.contains(x,y)) request=Clearance::Takeoff;
+    else if ((stage==Stage::Landed || stage==Stage::Departed) && NextButton.contains(x,y))
+        request=Clearance::Next;
+    else return Action::None;
+    if (!traffic.clear(selected,request)) return Action::None;
+    lastClearance=request;
+    runwayChanged=true;
+    return Action::Cleared;
 }
 
 Action Controls::adjust(int direction) {
@@ -101,9 +131,14 @@ Action Controls::press(int x,int y,uint32_t now) {
     }
     if (y>=MapBottom) {
         if (selected<0) return select(x/(Width/FlightCount));
+        if (x>=CloseX && vectors) {
+            vectors=false;
+            return Action::Changed;
+        }
         if (x>=CloseX) return select(-1);
+        if (!vectors && selected!=Overflight) return runway(x,y);
         const auto& f=traffic.flights[selected];
-        if (!f.airborne() || x<ValuesX) return Action::None;
+        if (!f.canVector() || x<ValuesX) return Action::None;
         switch ((x-ValuesX)/ValueWidth) {
             case 0:
                 if (f.returning) return Action::None;
@@ -134,7 +169,7 @@ Action Controls::press(int x,int y,uint32_t now) {
     }
     if (id>=0) {
         const Flight& f=traffic.flights[id];
-        canDrag=f.airborne() && !f.returning;
+        canDrag=f.canVector() && !f.returning;
         originX=x;
         originY=y;
     }

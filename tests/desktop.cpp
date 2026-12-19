@@ -35,6 +35,7 @@ void testAudio() {
 }
 
 void testTraffic();
+void testRunway();
 
 Action tap(Controls& ui,int x,int y=246) {
     const uint32_t now=ui.traffic.ms;
@@ -57,10 +58,8 @@ void testControls() {
         assert(ui.selected==-1);
     }
     tap(ui,240);
-    for (int x : {172,276,376}) {
-        tap(ui,x);
-        assert(ui.edit==Field::None);
-    }
+    tap(ui,80);
+    assert(ui.edit==Field::None && ui.traffic.flights[1].stage==Stage::Ready);
     const auto& f=ui.traffic.flights[0];
     ui.sample(true,68,174,0);
     ui.sample(true,68,74,20);
@@ -73,6 +72,8 @@ void testControls() {
     assert(ui.routeHeading()==90 && f.targetHeading==70);
     const Action release=ui.sample(false,0,0,300);
     assert(release==Action::Issued && f.targetHeading==90);
+    tap(ui,360);
+    assert(ui.vectors);
     tap(ui,174);
     tap(ui,140);
     assert(ui.draft==85 && f.targetHeading==90);
@@ -140,6 +141,7 @@ void testControls() {
     assert(f.returning && !ui.dragging);
     int inward=f.targetHeading;
     ui.sample(false,0,0,ui.traffic.ms);
+    tap(ui,360);
     tap(ui,174);
     assert(f.targetHeading==inward && ui.edit==Field::None);
     tap(ui,375);
@@ -151,6 +153,7 @@ void testControls() {
 void test(Screen screen) {
     testAudio();
     testTraffic();
+    testRunway();
     testControls();
     for (Point target : Targets) {
         for (Box b : {SpeakerButton,PairButton,BackButton})
@@ -210,18 +213,62 @@ void test(Screen screen) {
         bool changed=ui.advance(33);
         checkFrame(false,changed,true);
     }
+    // Simulate the on-board gesture sequence and the same partial transfers
+    // during the countdown, including both sides of the touchdown tick.
+    ui.reset();
+    auto touch=[&](int x,Action expected) {
+        ui.advance(0);
+        Action action=tap(ui,x);
+        assert(action==expected);
+        checkFrame(false,action!=Action::None);
+    };
+    auto runFor=[&](uint32_t ms) {
+        while (ms) {
+            uint32_t delta=std::min(ms,137u);
+            uint32_t second=ui.traffic.ms/1000;
+            bool bar=ui.advance(delta);
+            checkFrame(second!=ui.traffic.ms/1000,bar);
+            ms-=delta;
+        }
+    };
+    checkFrame(true,true);
+    touch(50,Action::Selected);
+    touch(160,Action::Cleared); // Hold
+    touch(450,Action::Changed);
+    touch(240,Action::Selected);
+    touch(180,Action::Cleared); // Wait
+    touch(320,Action::None);
+    runFor(10000);
+    touch(320,Action::Cleared); // Take off
+    runFor(15000);
+    touch(450,Action::Changed);
+    touch(50,Action::Selected);
+    touch(250,Action::None);    // Still occupied
+    runFor(1000);
+    touch(250,Action::Cleared); // Land
+    runFor(ui.traffic.flights[Arrival].remainingMs);
+    assert(ui.traffic.occupant()==Arrival);
+    runFor(RunwayMs);
+    assert(ui.traffic.flights[Arrival].stage==Stage::Landed);
+    touch(220,Action::Cleared);
+    assert(ui.traffic.flights[Arrival].stage==Stage::Approach);
+    touch(360,Action::Changed);
+    assert(ui.vectors);
+    touch(450,Action::Changed);
+    assert(!ui.vectors && ui.selected==Arrival);
     ui.reset(true);
     tap(ui,225,97);
     checkFrame(true,true);
     tap(ui,150);
     checkFrame(false,true);
+    tap(ui,360);
     tap(ui,275);
     checkFrame(false,true);
     for (int k=0;k<=5;++k) screen.testPattern(k,120000,7100000);
     std::fill(panel.begin(),panel.end(),0);
     ui.cancel();
     checkFrame(false,false);
-    fprintf(stderr,"Passed audio, 15/30/60 FPS replay, turn forecasts, flight controls, close pair and 480 scene checks with partial redraw.\n");
+    fprintf(stderr,"Passed runway sequencing, hold, queues, audio, 15/30/60 FPS replay, forecasts, controls, close pair and 480 scene checks with partial redraw.\n");
 }
 
 int main(int argc,char** argv) {

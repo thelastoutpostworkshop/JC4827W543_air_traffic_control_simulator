@@ -2,7 +2,7 @@
 
 Build an original touchscreen game about managing arrivals and departures on a shared runway. Bring the pressure of a busy shift to life with a modern, full-colour air traffic display, responsive controls and pilots who talk back through the connected speaker.
 
-**Loops 1 and 2 are complete on the JC4827W543.** Use the [demo guide](README.md) to try flight controls, close aircraft and the desktop preview. The [Loop 2 results](#loop-2-results-from-19-december-2026) cover both desktop and hardware tests. Loop 3 adds runway operations and holding patterns.
+**Loops 1–3 are complete on the JC4827W543.** Use the [demo guide](README.md#try-the-demo) to sequence traffic on runway 07. See [Loop 3](#loop-3--takeoffs-landings-and-holding-patterns) for test results. Loop 4 adds pilot communications.
 
 ## Design direction
 
@@ -89,10 +89,20 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 
 ### Loop 3 — Takeoffs, landings and holding patterns
 
-- [ ] Model runway occupancy and arrival and departure queues. Add Hold, Land, Take off and Wait. Explain unavailable commands.
-- [ ] Add desktop tests for a landing, a departure and an aircraft returning from a hold.
+- [x] Model runway occupancy and arrival and departure queues. Add Hold, Land, Take off and Wait. Explain unavailable commands.
+- [x] Add desktop tests for a landing, a departure and an aircraft returning from a hold.
 
 **Done when** a player can sequence an arrival and a departure on the shared runway without losing sight of either aircraft.
+
+#### Loop 3 results from 19 December 2026
+
+- [x] Runway 07 has independent arrival and departure queues. Each cycles through four callsigns. **Next** advances a queue after its current flight completes. AFR831 remains available for vectoring.
+- [x] A hold lasts 25 seconds and a departure wait lasts 10 seconds. Entering the runway for takeoff or touchdown reserves 16 seconds. During final approach, a departure needs the full 16 seconds before touchdown. The button explains when the runway is busy or the arrival is too close.
+- [x] Desktop tests covered both orders of operation, return from a hold, blocked commands, a takeoff with exactly 16 seconds left before touchdown and a denied request 25 ms later. A hold, takeoff and landing sequence matched at all 1,200 shared checkpoints at 15, 30 and 60 FPS.
+- [x] Simulated touchscreen input and partial redraws matched the reference renderer throughout a runway exercise. AddressSanitizer and UndefinedBehaviorSanitizer passed. A separate randomized desktop stress run checked 2.4 million steps without overlapping runway occupancy. All 1,206,592 sampled route predictions were within 0.1 pixel of the simulated positions.
+- [x] Arduino Maker Workshop built and uploaded `atc-jc4827w543` on COM8. Flash usage was 451,828 bytes (34%) and static RAM usage was 49,352 bytes (15%). The upload hash was verified.
+- [x] The 60-second capture on COM8 identified Loop 3, the GT911 and successful I2S initialization. Frame rates were 29.9–30.3 FPS. Free heap held at 291,968 bytes and free PSRAM at 7,862,396 bytes. Selection and landing clearance updates took 28.0–35.9 ms.
+- [x] Charles confirmed that he could follow the full hold, departure and landing sequence with runway lights and countdowns. The serial capture independently showed ACA452 accepting a landing clearance and descending to 150 ft. It ended before touchdown.
 
 ### Loop 4 — Pilot communications
 

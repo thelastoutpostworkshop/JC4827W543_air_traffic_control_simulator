@@ -17,29 +17,204 @@ int normalize(int heading) {
 int approach(int current,int target,int amount) {
     return current+std::clamp(target-current,-amount,amount);
 }
+// Three visible tracks keep the map legible. Each practice queue advances
+// independently and recycles its completed callsigns in FIFO order.
+constexpr const char* requests[][4]={
+    {"ACA452","JBU624","UAL385","DAL790"},
+    {"WJA217","POE348","AAL785","FFT212"}
+};
+constexpr int QueueSize=sizeof(requests[0])/sizeof(requests[0][0]);
 } // namespace
+
+const char* commandName(Clearance c) {
+    switch (c) {
+        case Clearance::Hold:    return "Hold";
+        case Clearance::Land:    return "Land";
+        case Clearance::Takeoff: return "Take off";
+        case Clearance::Wait:    return "Wait";
+        case Clearance::Next:    return "Next";
+    }
+    return "";
+}
+
+const char* Flight::phase() const {
+    switch (stage) {
+        case Stage::Approach:   return "Approach";
+        case Stage::Ready:      return "Holding short";
+        case Stage::Overflight: return "Overflight";
+        case Stage::Holding:    return "Holding";
+        case Stage::Final:      return "Final";
+        case Stage::Landing:    return "Rollout";
+        case Stage::Landed:     return "Landed";
+        case Stage::Waiting:    return "Waiting";
+        case Stage::Takeoff:    return "Takeoff";
+        case Stage::Departed:   return "Departed";
+    }
+    return "";
+}
+
+float Flight::progress() const {
+    if (!remainingMs) return 0;
+    const auto duration=stage==Stage::Waiting ? WaitMs : path_.durationMs;
+    return 1.f-float(remainingMs)/duration;
+}
+
+void Traffic::spawn(int id,bool closePair) {
+    Flight& f=flights[id];
+    f=Flight{};
+    if (id==Overflight) {
+        f.stage=Stage::Overflight;
+        f.callsign="AFR831";
+        f.pos=closePair?Point{225,107}:Point{320,83};
+        f.targetHeading=closePair?90:105;
+        f.altitudeFt=8500;
+        f.speedKt=closePair?160:260;
+    } else {
+        f.callsign=requests[id][head_[id]];
+        if (id==Arrival) {
+            f.stage=Stage::Approach;
+            f.pos=closePair?Point{225,87}:Point{68,174};
+            f.targetHeading=closePair?90:70;
+            f.altitudeFt=2000;
+            f.speedKt=160;
+        } else {
+            f.stage=Stage::Ready;
+            f.pos={201,155};
+            f.targetHeading=305;
+        }
+    }
+    f.steer(f.targetHeading*4);
+    f.targetAltitude=f.altitudeFt;
+    f.targetSpeed=f.speedKt;
+    f.speedQ_=f.speedKt*4;
+}
 
 void Traffic::reset(bool closePair) {
     ms=remainderMs_=0;
-    auto place=[&](int id,const char* code,const char* phase,Point pos,int hdg,int alt,int speed) {
-        Flight& f=flights[id];
-        f=Flight{};
-        f.callsign=code;
-        f.phase=phase;
-        f.pos=pos;
-        f.targetHeading=hdg;
-        f.steer(hdg*4);
-        f.altitudeFt=f.targetAltitude=alt;
-        f.speedKt=f.targetSpeed=speed;
-        f.speedQ_=speed*4;
-    };
-    place(1,"WJA217","Holding short",{201,155},305,0,0);
-    if (closePair) {
-        place(0,"ACA452","Approach",{225,87},90,2000,160);
-        place(2,"AFR831","Overflight",{225,107},90,8500,160);
-    } else {
-        place(0,"ACA452","Approach",{68,174},70,2000,160);
-        place(2,"AFR831","Overflight",{320,83},105,8500,260);
+    head_[Arrival]=head_[Departure]=0;
+    for (int i=0;i<FlightCount;++i) spawn(i,closePair);
+}
+
+const char* Traffic::nextCallsign(int id) const {
+    if (id!=Arrival && id!=Departure) return nullptr;
+    return requests[id][(head_[id]+1)%QueueSize];
+}
+
+int Traffic::occupant() const {
+    if (flights[Arrival].stage==Stage::Landing) return Arrival;
+    if (flights[Departure].stage==Stage::Takeoff) return Departure;
+    return -1;
+}
+
+const char* Traffic::blocked(int id,Clearance c) const {
+    if (id<0 || id>=FlightCount) return "No flight";
+    const Stage stage=flights[id].stage;
+    switch (c) {
+        case Clearance::Hold:
+        case Clearance::Land:
+            if (stage!=Stage::Approach) return "Not on approach";
+            if (c==Clearance::Land && occupant()>=0) return "Runway busy";
+            return nullptr;
+        case Clearance::Wait:
+        case Clearance::Takeoff: {
+            if (stage==Stage::Waiting) return "Wait active";
+            if (stage!=Stage::Ready) return "Not ready";
+            if (c==Clearance::Wait) return nullptr;
+            if (occupant()>=0) return "Runway busy";
+            const Flight& inbound=flights[Arrival];
+            if (inbound.stage==Stage::Final && inbound.remainingMs<RunwayMs)
+                return "Short final";
+            return nullptr;
+        }
+        case Clearance::Next:
+            if (stage!=Stage::Landed && stage!=Stage::Departed) return "In progress";
+            return nullptr;
+    }
+    return "Unavailable";
+}
+
+void Flight::follow(Stage s) {
+    stage=s;
+    returning=false;
+    remainingMs=stage==Stage::Waiting?WaitMs:path_.durationMs;
+}
+
+bool Traffic::clear(int id,Clearance c) {
+    if (blocked(id,c)) return false;
+    Flight& f=flights[id];
+    switch (c) {
+        case Clearance::Hold:
+            f.path_.hold(f.pos,f.angle,f.altitudeFt,f.speedKt);
+            f.follow(Stage::Holding);
+            break;
+        case Clearance::Land:
+            f.path_.approach(f.pos,f.angle,f.altitudeFt,f.speedKt);
+            f.follow(Stage::Final);
+            break;
+        case Clearance::Wait:
+            f.follow(Stage::Waiting);
+            break;
+        case Clearance::Takeoff:
+            f.path_.takeoff();
+            f.follow(Stage::Takeoff);
+            break;
+        case Clearance::Next:
+            head_[id]=(head_[id]+1)%QueueSize;
+            spawn(id);
+            break;
+    }
+    return true;
+}
+
+void Flight::move(uint32_t dt) {
+    // The predictor can jump directly along a procedure. Split at each
+    // transition so the forecast and 25 ms simulation agree at touchdown.
+    while (dt>0) {
+        if (canVector()) {
+            step();
+            dt-=StepMs;
+            continue;
+        }
+        if (!remainingMs) return;
+        uint32_t part=std::min(remainingMs,dt);
+        remainingMs-=part;
+        dt-=part;
+        if (stage!=Stage::Waiting) {
+            const Pose p=path_.sample(path_.durationMs-remainingMs);
+            pos=p.pos;
+            angle=p.angle;
+            const int course=int(roundf(angle*4.f/DegreesToRadians))+90*4;
+            courseQ_=(course%CircleQ+CircleQ)%CircleQ;
+            altitudeFt=p.altitudeFt;
+            speedKt=p.speedKt;
+            speedQ_=speedKt*4;
+        }
+        if (remainingMs) return;
+        switch (stage) {
+            case Stage::Waiting:
+                stage=Stage::Ready;
+                break;
+            case Stage::Holding:
+                steer(courseQ_);
+                stage=Stage::Approach;
+                break;
+            case Stage::Final:
+                path_.landing();
+                follow(Stage::Landing);
+                break;
+            case Stage::Landing:
+                stage=Stage::Landed;
+                trailCount=0;
+                break;
+            case Stage::Takeoff:
+                stage=Stage::Departed;
+                steer(courseQ_);
+                targetHeading=heading();
+                targetAltitude=3000;
+                targetSpeed=190;
+                break;
+            default: break;
+        }
     }
 }
 
@@ -47,7 +222,7 @@ bool Traffic::command(int id,int heading,int altitudeFt,int speedKt) {
     if (id<0 || id>=FlightCount) return false;
     Flight& f=flights[id];
     heading=normalize(heading);
-    if (!f.airborne() || (f.returning && heading!=f.targetHeading)) return false;
+    if (!f.canVector() || (f.returning && heading!=f.targetHeading)) return false;
     f.targetHeading=heading;
     f.targetAltitude=std::clamp(altitudeFt,MinAltitude,MaxAltitude);
     f.targetSpeed=std::clamp(speedKt,MinSpeed,MaxSpeed);
@@ -112,9 +287,8 @@ void Traffic::advance(uint32_t elapsedDeltaMs) {
     while (remainderMs_>=StepMs) {
         remainderMs_-=StepMs;
         for (Flight& f : flights) {
-            if (!f.airborne()) continue;
-            f.remember();
-            f.step();
+            if (f.canVector() || (f.remainingMs && f.stage!=Stage::Waiting)) f.remember();
+            f.move(StepMs);
         }
     }
 }
@@ -123,9 +297,7 @@ void Traffic::project(const Flight& f,int heading,Point* output,int count) {
     Flight forecast=f;
     if (!forecast.returning) forecast.targetHeading=normalize(heading);
     for (int i=0;i<count;++i) {
-        if (forecast.airborne()) {
-            for (uint32_t t=0;t<500;t+=StepMs) forecast.step();
-        }
+        forecast.move(500);
         output[i]=forecast.pos;
     }
 }

@@ -1,15 +1,22 @@
 #pragma once
-#include "../graphics/Canvas.h"
+#include "Procedure.h"
 
 namespace atc {
 constexpr int FlightCount=3;
 constexpr int MinAltitude=500, MaxAltitude=9500;
 constexpr int MinSpeed=120, MaxSpeed=300;
-constexpr uint32_t StepMs=25;
+constexpr uint32_t WaitMs=10000;
+constexpr int Arrival=0, Departure=1, Overflight=2;
+
+enum class Stage { Approach, Ready, Overflight, Holding, Final, Landing, Landed,
+                   Waiting, Takeoff, Departed };
+enum class Clearance { Hold, Land, Wait, Takeoff, Next };
+const char* commandName(Clearance c);
 
 struct Flight {
     const char* callsign;
-    const char* phase;
+    Stage stage;
+    uint32_t remainingMs;
     Point pos;
     float angle; // Screen radians clockwise from east
     int altitudeFt, speedKt;
@@ -20,14 +27,23 @@ struct Flight {
 
     int heading() const { return ((courseQ_+2)/4)%360; }
     bool airborne() const { return altitudeFt>0; }
+    bool canVector() const {
+        return stage==Stage::Approach || stage==Stage::Overflight || stage==Stage::Departed;
+    }
+    const char* phase() const;
+    int secondsLeft() const { return (remainingMs+999)/1000; }
+    float progress() const;
 
 private:
     friend class Traffic;
     int courseQ_, speedQ_; // Quarter degrees and quarter knots
     int recovery_;
     Point direction_;
+    Procedure path_;
     void steer(int courseQ);
     void step();
+    void move(uint32_t dt);
+    void follow(Stage s);
     void remember();
 };
 
@@ -40,10 +56,17 @@ public:
     void advance(uint32_t elapsedDeltaMs);
     // During automatic turns, keep targetHeading to change speed or altitude.
     bool command(int id,int heading,int altitudeFt,int speedKt);
+    // A null reason means the clearance is available at this simulation tick.
+    const char* blocked(int id,Clearance c) const;
+    bool clear(int id,Clearance c);
+    int occupant() const;
+    const char* nextCallsign(int id) const;
     // Sample the same dynamics at half-second intervals, starting at +0.5 s.
     static void project(const Flight& f,int heading,Point* output,int count);
 
 private:
+    void spawn(int id,bool closePair=false);
+    int head_[2]{};
     uint32_t remainderMs_;
 };
 } // namespace atc

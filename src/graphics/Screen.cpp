@@ -10,7 +10,8 @@ namespace atc {
 namespace {
 constexpr Color white=rgb(0xf1f8ff), soft=rgb(0xaec4d7), panel=rgb(0x091b2d);
 constexpr Color edge=rgb(0x28465e), cyan=rgb(0x40dcff), green=rgb(0x60e5b1);
-constexpr Color colors[]={cyan,rgb(0xffc070),rgb(0xb8aeff)};
+constexpr Color amber=rgb(0xffc070);
+constexpr Color colors[]={cyan,amber,rgb(0xb8aeff)};
 
 void tower(Canvas& g,int x,int y) {
     g.line(x,y-9,x,y-5,cyan,1.5f);
@@ -26,12 +27,37 @@ void header(Canvas& g,const Traffic& scene) {
     g.rect({0,MapTop-1,Width,1},edge);
     tower(g,19,14);
     g.text(36,20,"Port Alder",Font::Title,white);
-    for (int x : {135,264,374}) g.rect({x,7,1,16},edge);
-    g.text(147,19,"RWY 07",Font::Bold,white);
-    g.dot(214,14,3.5f,green);
-    g.text(222,19,"OPEN",Font::Small,green);
-    g.text(274,19,"Next",Font::Small,soft);
-    g.text(307,19,scene.flights[0].callsign,Font::Bold,white);
+    for (int x : {135,267,377}) g.rect({x,7,1,16},edge);
+    g.text(145,19,"RWY 07",Font::Bold,white);
+    const Flight& a=scene.flights[Arrival];
+    const int occupant=scene.occupant();
+    const bool busy=occupant>=0;
+    const bool final=a.stage==Stage::Final;
+    const Color state=busy?amber:final?cyan:green;
+    g.dot(211,14,3.5f,state);
+    g.text(220,19,busy?"BUSY":final?"FINAL":"OPEN",Font::Small,state);
+    char line[22];
+    if (busy || final || a.stage==Stage::Holding) {
+        const auto& f=busy?scene.flights[occupant]:a;
+        g.text(274,19,f.callsign,Font::Bold,white);
+        if (f.stage==Stage::Final && f.remainingMs<RunwayMs && f.secondsLeft()==16)
+            snprintf(line,sizeof(line),"<16s");
+        else snprintf(line,sizeof(line),"%ds",f.secondsLeft());
+        g.text(370-g.measure(line,Font::Small),19,line,Font::Small,state);
+    } else {
+        g.text(274,19,"Next",Font::Small,soft);
+        g.text(307,19,a.stage==Stage::Landed?scene.nextCallsign(Arrival):a.callsign,Font::Bold,white);
+    }
+    if (busy) {
+        g.text(385,19,"In",Font::Small,soft);
+        const char* next=(occupant==Arrival || a.stage==Stage::Landed)?scene.nextCallsign(Arrival):a.callsign;
+        g.text(406,19,next,Font::Bold,white);
+        return;
+    }
+    if (a.stage==Stage::Holding) {
+        g.text(392,19,"HOLDING",Font::Bold,cyan);
+        return;
+    }
     uint32_t sec=(14*3600+32*60+scene.ms/1000)%86400;
     char clock[12];
     snprintf(clock,sizeof(clock),"%02d:%02d:%02d",int(sec/3600),int(sec/60%60),int(sec%60));
@@ -103,6 +129,56 @@ void commandBar(Canvas& g,const Controls& ui) {
     closeIcon(g);
 }
 
+void runwayBar(Canvas& g,const Controls& ui) {
+    const Traffic& traffic=ui.traffic;
+    const Flight& f=traffic.flights[ui.selected];
+    g.text(10,243,f.callsign,Font::Title,white);
+    g.text(10,260,f.phase(),Font::Body,soft);
+
+    auto action=[&](Box b,const char* label,const char* detail,Color fill,bool disabled=false) {
+        g.roundRect({b.x+3,b.y+5,b.w-6,42},7,disabled?rgb(0x192b38):fill);
+        centered(g,b,detail?243:251,label,Font::Bold,disabled?soft:white);
+        if (detail) centered(g,b,259,detail,Font::Small,disabled?amber:rgb(0xcbeef5));
+    };
+    auto clearance=[&](Box b,Clearance c,const char* detail,Color fill) {
+        const char* reason=traffic.blocked(ui.selected,c);
+        action(b,commandName(c),reason?reason:detail,fill,reason!=nullptr);
+    };
+    if (f.stage==Stage::Ready) {
+        clearance(WaitButton,Clearance::Wait,"10 sec",button);
+        clearance(TakeoffButton,Clearance::Takeoff,"RWY 07",enabled);
+        return;
+    }
+    if (f.stage==Stage::Approach) {
+        clearance(HoldButton,Clearance::Hold,"25 sec",button);
+        clearance(LandButton,Clearance::Land,"RWY 07",enabled);
+        action(VectorsButton,"Vectors","HDG  ALT  SPD",button);
+        return;
+    }
+    if (f.stage==Stage::Landed || f.stage==Stage::Departed) {
+        char next[24];
+        snprintf(next,sizeof(next),"Next   %s",traffic.nextCallsign(ui.selected));
+        action(NextButton,next,ui.selected==Arrival?"New arrival":"New departure",enabled);
+        if (f.stage==Stage::Departed) action(VectorsButton,"Vectors","HDG  ALT  SPD",button);
+        else centered(g,VectorsButton,251,"Parked",Font::Bold,green);
+        return;
+    }
+    const char* info="";
+    switch (f.stage) {
+        case Stage::Holding: info="Rejoin approach"; break;
+        case Stage::Final:   info="Touchdown on 07"; break;
+        case Stage::Waiting: info="Ready for clearance"; break;
+        case Stage::Landing: info="Vacate runway 07"; break;
+        case Stage::Takeoff: info="Clear runway 07"; break;
+        default: break;
+    }
+    const Color tint=traffic.occupant()==ui.selected?amber:cyan;
+    g.text(134,244,info,Font::Bold,white);
+    char timer[12];
+    snprintf(timer,sizeof(timer),"%ds",f.secondsLeft());
+    g.text(408-g.measure(timer,Font::Title),244,timer,Font::Title,tint);
+}
+
 void bar(Canvas& g,const Controls& ui) {
     g.rect({0,MapBottom,Width,Height-MapBottom},panel);
     g.rect({0,MapBottom,Width,1},edge);
@@ -125,7 +201,11 @@ void bar(Canvas& g,const Controls& ui) {
             if (i) g.rect({x,230,1,32},edge);
             stripIcon(g,x+23,i);
             g.text(x+43,243,f.callsign,Font::Title,white);
-            g.text(x+43,260,f.phase,Font::Body,soft);
+            if (f.remainingMs) {
+                char status[24];
+                snprintf(status,sizeof(status),"%s %ds",f.phase(),f.secondsLeft());
+                g.text(x+43,260,status,Font::Body,i==ui.traffic.occupant()?amber:cyan);
+            } else g.text(x+43,260,f.phase(),Font::Body,soft);
             g.line(x+143,241,x+147,246,soft,1.5f);
             g.line(x+143,251,x+147,246,soft,1.5f);
         }
@@ -138,12 +218,8 @@ void bar(Canvas& g,const Controls& ui) {
     }
     const Flight& f=ui.traffic.flights[ui.selected];
     closeIcon(g);
-    if (!f.airborne()) {
-        stripIcon(g,21,ui.selected);
-        g.text(40,243,f.callsign,Font::Title,white);
-        g.text(40,260,f.phase,Font::Body,soft);
-        g.text(183,243,"Awaiting takeoff clearance",Font::Bold,white);
-        g.text(183,260,"Runway 07   /   Ground   /   0 kt",Font::Body,soft);
+    if (ui.selected!=Overflight && !ui.vectors) {
+        runwayBar(g,ui);
         return;
     }
     char number[20];
@@ -171,8 +247,9 @@ void bar(Canvas& g,const Controls& ui) {
 void route(Canvas& g,const Controls& ui) {
     const Flight& f=ui.traffic.flights[ui.selected];
     Point start=f.pos;
-    if (!f.airborne()) {
-        // Planned taxi and departure path. WJA217 stays on the ground.
+    if (f.stage==Stage::Landed) return;
+    if (f.stage==Stage::Ready || f.stage==Stage::Waiting) {
+        // The dashed departure path is only a proposal until cleared.
         for (int i=0;i<2;++i) g.line(201-i*6,155-i*5,198-i*6,152-i*5,cyan,1.8f);
         for (int i=0;i<12;++i) {
             const float x=188+i*9.f, y=145-i*4.f;
@@ -221,15 +298,17 @@ void aircraft(Canvas& g,const Controls& ui,int id,bool active) {
             g.line(x+a*r,y+side*r,x+a*r,y+side*(r-6),cyan,2);
         }
     }
-    jet(g,p,f.angle,1.18f,rgb(0x061522));
-    jet(g,p,f.angle,1,tint);
+    const float scale=f.stage==Stage::Ready || f.stage==Stage::Waiting ? 0.78f : 1.f;
+    jet(g,p,f.angle,scale*1.18f,rgb(0x061522));
+    jet(g,p,f.angle,scale,tint);
 
     g.roundRect(b,5,active?cyan:rgb(0x3b5971));
     g.roundRect({b.x+1,b.y+1,b.w-2,b.h-2},4,active?rgb(0x0e3950):rgb(0x091c30));
     g.rect({b.x+1,b.y+4,3,b.h-8},tint);
     g.text(b.x+9,b.y+14,f.callsign,Font::Bold,white);
     char details[22];
-    if (id==1) snprintf(details,sizeof(details),"GND   0kt");
+    if (f.stage==Stage::Landed) snprintf(details,sizeof(details),"Parked");
+    else if (!f.airborne()) snprintf(details,sizeof(details),"GND %dkt",f.speedKt);
     else snprintf(details,sizeof(details),"%d' %dkt",f.altitudeFt,f.speedKt);
     g.text(b.x+9,b.y+29,details,Font::Small,soft);
 }
@@ -261,19 +340,37 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
     Canvas g(frame,&previous);
     g.clip(MapTop,MapBottom);
     const int selected=ui.selected;
+    const int occupied=ui.traffic.occupant();
+    if (occupied>=0 || ui.traffic.flights[Arrival].stage==Stage::Final) {
+        Color edgeLights=occupied>=0?amber:cyan;
+        for (int s : {-1,1}) {
+            for (int i=0;i<=10;++i) {
+                g.dot(188+10.8f*i+s*2.7f,145-4.8f*i+s*6.f,1.5f,edgeLights);
+            }
+        }
+    }
     if (selected>=0) route(g,ui);
     for (int i=0;i<FlightCount;++i)
         if (i!=selected) aircraft(g,ui,i,false);
     if (selected>=0) aircraft(g,ui,selected,true);
     for (int i=0;i<Damage::bands;++i) changed.bits[i]|=previous.bits[i];
     Canvas chrome(frame);
-    if (drawHeader) {
+    if (drawHeader || ui.runwayChanged) {
         header(chrome,ui.traffic);
         changed.mark(0,0,Width,MapTop);
     }
-    if (drawBar) {
+    if (drawBar || ui.runwayChanged) {
         bar(chrome,ui);
-        changed.mark(0,MapBottom,hintOnly?ValuesX:Width,Height);
+        changed.mark(0,MapBottom,hintOnly && !ui.runwayChanged?ValuesX:Width,Height);
+    }
+    // A single tile row keeps progress smooth between countdown updates.
+    if (selected>=0 && ui.traffic.flights[selected].remainingMs) {
+        const auto& f=ui.traffic.flights[selected];
+        const Color tint=ui.traffic.occupant()==selected?amber:cyan;
+        chrome.rect({134,251,274,5},panel);
+        chrome.roundRect({134,251,274,5},2,edge);
+        chrome.roundRect({134,251,3+int(f.progress()*271),5},2,tint);
+        changed.mark(134,251,408,256);
     }
 }
 

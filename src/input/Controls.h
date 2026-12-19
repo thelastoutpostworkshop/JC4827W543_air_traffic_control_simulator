@@ -3,11 +3,14 @@
 
 namespace atc {
 enum class Field { None, Heading, Altitude, Speed };
-enum class Action { None, Changed, Choose, Selected, Issued };
+enum class Action { None, Changed, Choose, Selected, Issued, Cleared };
 
 constexpr int CloseX=426, ValuesX=126, ValueWidth=100;
 constexpr Box Less{112,MapBottom,60,52}, More{270,MapBottom,60,52},
               Apply{336,MapBottom,90,52};
+constexpr Box HoldButton{116,MapBottom,90,52}, LandButton{206,MapBottom,100,52},
+              VectorsButton{306,MapBottom,120,52}, WaitButton{130,MapBottom,130,52},
+              TakeoffButton{260,MapBottom,166,52}, NextButton{116,MapBottom,190,52};
 
 // Shared by the touchscreen and desktop preview. Only an explicit Apply or
 // the end of a drag changes a clearance. The simulation keeps running.
@@ -21,6 +24,8 @@ struct Controls {
     Field edit=Field::None;
     int draft=0;
     bool dragging=false;
+    bool vectors=false, runwayChanged=false;
+    Clearance lastClearance=Clearance::Hold;
 
     Controls();
     void reset(bool closePair=false);
@@ -39,6 +44,7 @@ private:
     Action press(int x,int y,uint32_t now);
     Action select(int id);
     Action issue();
+    Action runway(int x,int y);
     Action adjust(int direction);
 };
 } // namespace atc

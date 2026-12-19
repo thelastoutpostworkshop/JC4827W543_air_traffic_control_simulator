@@ -17,7 +17,7 @@ Color* allocateFrame() {
 void RadarApp::begin() {
     const uint32_t waiting=millis();
     while (!Serial && millis()-waiting<900) delay(10);
-    Serial.println("\n[atc] Port Alder / Loop 2 / atc-jc4827w543");
+    Serial.println("\n[atc] Port Alder / Loop 3 / atc-jc4827w543");
     if (!board::begin()) return;
 #if ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
     // A closed serial capture must never stall the display on USB backpressure.
@@ -35,7 +35,7 @@ void RadarApp::begin() {
     nextFrameUs_=micros()+FrameUs;
     ready_=true;
     board::acknowledge(); // One ready chime lets us check sound without a touch.
-    Serial.println("[atc] Controls ready. Drag a flight or tap HDG, ALT or SPD.");
+    Serial.println("[atc] Runway 07 ready. Select ACA452 to hold or land, WJA217 to wait or take off.");
 }
 
 void RadarApp::refresh(bool controls, bool hintOnly) {
@@ -97,6 +97,12 @@ void RadarApp::logStats(uint32_t now) {
             (unsigned long)drawnMs_,f?f->callsign:"none",f?f->heading():0,f?f->altitudeFt:0,f?f->speedKt:0,
             1000.0f*frames_/interval,0.001f*totalFrameUs_/frames_,0.001f*maxFrameUs_,
             (unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram());
+        const Flight& a=ui_.traffic.flights[Arrival];
+        const Flight& d=ui_.traffic.flights[Departure];
+        const int busy=ui_.traffic.occupant();
+        Serial.printf("[rwy] 07 %s | %s %s %ds | %s %s %ds\n",
+            busy<0?"OPEN":ui_.traffic.flights[busy].callsign,
+            a.callsign,a.phase(),a.secondsLeft(),d.callsign,d.phase(),d.secondsLeft());
     }
     statsMs_=now;
     frames_=totalFrameUs_=maxFrameUs_=0;
@@ -137,16 +143,24 @@ void RadarApp::update() {
             const bool barChanged=ui_.advance(now-lastMs_);
             lastMs_=now;
             Action action=ignoreContact_?Action::None:ui_.sample(down,x,y,now);
-            if (action==Action::Selected || action==Action::Issued) board::acknowledge();
+            if (action==Action::Selected || action==Action::Issued || action==Action::Cleared)
+                board::acknowledge();
             if (int32_t(detected-nextFrameUs_)>=0 || action!=Action::None || barChanged) {
                 if (int32_t(detected-nextFrameUs_)>=0) nextFrameUs_+=FrameUs;
                 else nextFrameUs_=detected+FrameUs;
                 if (int32_t(detected-nextFrameUs_)>=0) nextFrameUs_=detected+FrameUs;
                 // A normal turn changes only the live heading under the callsign.
-                const bool hintOnly=action==Action::None && selected && returning==selected->returning;
+                const bool hintOnly=action==Action::None && selected && !ui_.runwayChanged &&
+                                    returning==selected->returning;
                 refresh(barChanged || action!=Action::None,hintOnly);
             }
             if (action==Action::Choose) Serial.printf("[touch] choose among %d flights\n",ui_.count);
+            if (action==Action::Cleared) {
+                const Flight& f=ui_.traffic.flights[ui_.selected];
+                Serial.printf("[clear] %s %s phase=%s remaining=%lu ms update=%lu us\n",
+                    f.callsign,commandName(ui_.lastClearance),f.phase(),
+                    (unsigned long)f.remainingMs,(unsigned long)(micros()-detected));
+            }
             if (action==Action::Selected || action==Action::Issued) {
                 const Flight& f=ui_.traffic.flights[ui_.selected];
                 Serial.printf("[%s] %s target hdg=%03d alt=%d spd=%d update=%lu us\n",
