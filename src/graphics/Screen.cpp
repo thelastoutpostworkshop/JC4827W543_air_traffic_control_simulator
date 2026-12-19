@@ -13,20 +13,41 @@ constexpr Color edge=rgb(0x28465e), cyan=rgb(0x40dcff), green=rgb(0x60e5b1);
 constexpr Color amber=rgb(0xffc070);
 constexpr Color colors[]={cyan,amber,rgb(0xb8aeff)};
 
-void tower(Canvas& g,int x,int y) {
-    g.line(x,y-9,x,y-5,cyan,1.5f);
-    const Point cabin[]={{x-9.f,y-6.f},{x+9.f,y-6.f},{x+5.f,y+1.f},{x-5.f,y+1.f}};
-    g.polygon(cabin,4,cyan);
-    g.rect({x-4,y+2,8,2},cyan);
-    g.rect({x-2,y+4,4,5},cyan);
-    g.rect({x-6,y+9,12,1},cyan);
+void speaker(Canvas& g,int x,int y,bool muted,Color bg) {
+    const Color tint=muted?amber:cyan;
+    const Point cone[]={{x-9.f,y-3.f},{x-5.f,y-3.f},{float(x),y-8.f},
+                        {float(x),y+8.f},{x-5.f,y+3.f},{x-9.f,y+3.f}};
+    g.polygon(cone,6,tint);
+    if (muted) {
+        g.line(x-9,y-9,x+8,y+8,bg,4);
+        g.line(x-9,y-9,x+8,y+8,amber,2);
+        return;
+    }
+    for (int r : {4,8}) {
+        g.line(x+r/2+1,y-r+1,x+r+1,y-r/3,tint,1.6f);
+        g.line(x+r+1,y-r/3,x+r+1,y+r/3,tint,1.6f);
+        g.line(x+r+1,y+r/3,x+r/2+1,y+r-1,tint,1.6f);
+    }
 }
 
-void header(Canvas& g,const Traffic& scene) {
+void warning(Canvas& g,int x,int y) {
+    const Point triangle[]={{float(x),y-6.f},{x+6.5f,y+5.f},{x-6.5f,y+5.f}};
+    g.polygon(triangle,3,amber);
+    g.line(x,y-2,x,y+1,panel,1.5f);
+    g.dot(x,y+3,0.9f,panel);
+}
+
+void header(Canvas& g,const Controls& ui) {
+    const Traffic& scene=ui.traffic;
     g.rect({0,0,Width,MapTop},panel);
     g.rect({0,MapTop-1,Width,1},edge);
-    tower(g,19,14);
-    g.text(36,20,"Port Alder",Font::Title,white);
+    speaker(g,16,14,ui.com.muted,panel);
+    if (ui.com.active()) {
+        g.text(33,13,ui.com.callsign(),Font::Bold,cyan);
+        g.text(33,25,ui.com.caption(),Font::Small,white);
+    } else {
+        g.text(34,20,"Port Alder",Font::Title,white);
+    }
     for (int x : {135,267,377}) g.rect({x,7,1,16},edge);
     g.text(145,19,"RWY 07",Font::Bold,white);
     const Flight& a=scene.flights[Arrival];
@@ -47,6 +68,13 @@ void header(Canvas& g,const Traffic& scene) {
     } else {
         g.text(274,19,"Next",Font::Small,soft);
         g.text(307,19,a.stage==Stage::Landed?scene.nextCallsign(Arrival):a.callsign,Font::Bold,white);
+    }
+    if (a.lowFuel) {
+        // Keep the arrival identifiable even when a departure owns runway 07.
+        warning(g,389,14);
+        g.text(400,13,"Low fuel",Font::Bold,amber);
+        g.text(400,25,!busy && a.stage==Stage::Holding?"Holding":a.callsign,Font::Small,white);
+        return;
     }
     if (busy) {
         g.text(385,19,"In",Font::Small,soft);
@@ -96,6 +124,31 @@ void closeIcon(Canvas& g) {
     g.rect({CloseX,231,1,31},edge);
     g.line(447,240,460,253,white,2);
     g.line(460,240,447,253,white,2);
+}
+
+void radioBar(Canvas& g,const Controls& ui) {
+    const Color tint=ui.com.muted?amber:cyan;
+    g.rect({0,MapBottom,Width,2},tint);
+    g.text(10,243,"Radio",Font::Bold,white);
+    char volume[16];
+    snprintf(volume,sizeof(volume),"%d%%",int(ui.com.volume)*20);
+    g.text(92-g.measure(volume,Font::Small),243,volume,Font::Small,tint);
+    for (int i=0;i<5;++i)
+        g.roundRect({10+17*i,252,14,6},2,i<ui.com.volume?tint:edge);
+    for (Box b : {Quieter,Louder,Mute,Replay})
+        g.roundRect({b.x+3,b.y+5,b.w-6,42},7,b.x==Replay.x?enabled:button);
+    for (Box b : {Quieter,Louder}) {
+        const int x=b.x+b.w/2;
+        const bool up=b.x==Louder.x;
+        Color color=(up?ui.com.volume==5:ui.com.volume==1)?soft:white;
+        g.line(x-7,246,x+7,246,color,2);
+        if (up) g.line(x,239,x,253,color,2);
+    }
+    speaker(g,Mute.x+21,246,ui.com.muted,button);
+    centered(g,{Mute.x+30,Mute.y,Mute.w-30,Mute.h},251,
+             ui.com.muted?"Unmute":"Mute",Font::Bold,white);
+    centered(g,Replay,251,"Replay",Font::Bold,white);
+    closeIcon(g);
 }
 
 void commandBar(Canvas& g,const Controls& ui) {
@@ -182,6 +235,10 @@ void runwayBar(Canvas& g,const Controls& ui) {
 void bar(Canvas& g,const Controls& ui) {
     g.rect({0,MapBottom,Width,Height-MapBottom},panel);
     g.rect({0,MapBottom,Width,1},edge);
+    if (ui.radioPanel) {
+        radioBar(g,ui);
+        return;
+    }
     if (ui.count) {
         g.text(12,243,"Choose",Font::Bold,white);
         g.text(12,260,"flight",Font::Body,soft);
@@ -304,8 +361,9 @@ void aircraft(Canvas& g,const Controls& ui,int id,bool active) {
 
     g.roundRect(b,5,active?cyan:rgb(0x3b5971));
     g.roundRect({b.x+1,b.y+1,b.w-2,b.h-2},4,active?rgb(0x0e3950):rgb(0x091c30));
-    g.rect({b.x+1,b.y+4,3,b.h-8},tint);
+    g.rect({b.x+1,b.y+4,3,b.h-8},f.lowFuel?amber:tint);
     g.text(b.x+9,b.y+14,f.callsign,Font::Bold,white);
+    if (f.lowFuel) warning(g,b.x+76,b.y+9);
     char details[22];
     if (f.stage==Stage::Landed) snprintf(details,sizeof(details),"Parked");
     else if (!f.airborne()) snprintf(details,sizeof(details),"GND %dkt",f.speedKt);
@@ -355,16 +413,18 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
     if (selected>=0) aircraft(g,ui,selected,true);
     for (int i=0;i<Damage::bands;++i) changed.bits[i]|=previous.bits[i];
     Canvas chrome(frame);
-    if (drawHeader || ui.runwayChanged) {
-        header(chrome,ui.traffic);
-        changed.mark(0,0,Width,MapTop);
+    const bool radioChanged=radioRevision!=ui.com.revision;
+    radioRevision=ui.com.revision;
+    if (drawHeader || ui.runwayChanged || radioChanged) {
+        header(chrome,ui);
+        changed.mark(0,0,drawHeader || ui.runwayChanged?Width:135,MapTop);
     }
-    if (drawBar || ui.runwayChanged) {
+    if (drawBar || ui.runwayChanged || (radioChanged && ui.radioPanel)) {
         bar(chrome,ui);
-        changed.mark(0,MapBottom,hintOnly && !ui.runwayChanged?ValuesX:Width,Height);
+        changed.mark(0,MapBottom,hintOnly && !ui.runwayChanged && !ui.radioPanel?ValuesX:Width,Height);
     }
     // A single tile row keeps progress smooth between countdown updates.
-    if (selected>=0 && ui.traffic.flights[selected].remainingMs) {
+    if (!ui.radioPanel && selected>=0 && ui.traffic.flights[selected].remainingMs) {
         const auto& f=ui.traffic.flights[selected];
         const Color tint=ui.traffic.occupant()==selected?amber:cyan;
         chrome.rect({134,251,274,5},panel);

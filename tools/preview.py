@@ -23,10 +23,10 @@ def build():
         compiler, target = "g++", "out/radar"
     else:
         raise SystemExit("Install a C++17 compiler (g++ or clang++) to build the preview.")
-    sources = [p.relative_to(ROOT).as_posix() for folder in ("graphics", "simulation", "input")
+    sources = [p.relative_to(ROOT).as_posix() for folder in ("graphics", "simulation", "input", "audio")
                for p in sorted((ROOT / "src" / folder).glob("*.cpp"))]
     subprocess.run([*launcher, compiler, "-std=c++17", "-O2", "-Wall", "-Wextra",
-                    "tests/desktop.cpp", "tests/traffic.cpp", "tests/runway.cpp",
+                    "tests/desktop.cpp", "tests/traffic.cpp", "tests/runway.cpp", "tests/wave.cpp", "tests/radio.cpp",
                     *sources, "-o", target], cwd=ROOT, check=True)
     return launcher + [target]
 
@@ -44,7 +44,7 @@ def render(proc, ms, selected, tap=(-1, -1)):
 def interactive(proc, ms, selected):
     import tkinter as tk
     root = tk.Tk()
-    root.title("Port Alder | Loop 3")
+    root.title("Port Alder | Loop 4")
     display = tk.Label(root, bd=0, highlightthickness=0)
     display.pack()
     start = time.monotonic()
@@ -89,6 +89,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--test", action="store_true", help="Run the scene checks and exit")
     parser.add_argument("--snapshot", type=Path, help="Write a PNG instead of opening a window")
+    parser.add_argument("--radio-demo", type=Path, help="Export a WAV sample of the three pilots")
     parser.add_argument("--ms", type=int, default=0)
     parser.add_argument("--close-pair", action="store_true", help="Start two aircraft 20 pixels apart")
     parser.add_argument("--flight", choices=FLIGHTS, default="none")
@@ -98,6 +99,13 @@ def main():
     exe = build()
     if args.test:
         subprocess.run([*exe, "--test"], cwd=ROOT, check=True)
+        return
+    if args.radio_demo:
+        import wave
+        pcm = subprocess.check_output([*exe, "--radio-demo"], cwd=ROOT)
+        with wave.open(str(args.radio_demo), "wb") as wav:
+            wav.setparams((2, 2, 48000, 0, "NONE", "uncompressed"))
+            wav.writeframes(pcm)
         return
     if args.close_pair:
         exe.append("--close-pair")

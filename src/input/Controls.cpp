@@ -4,6 +4,7 @@
 #include <cmath>
 
 namespace atc {
+using radio::Call;
 Controls::Controls() {
     layout();
 }
@@ -11,6 +12,7 @@ Controls::Controls() {
 void Controls::reset(bool closePair) {
     cancel();
     selected=-1;
+    com.clear();
     traffic.reset(closePair);
     layout();
 }
@@ -27,6 +29,7 @@ void Controls::cancel() {
     edit=Field::None;
     count=repeat=0;
     held=canDrag=dragging=vectors=false;
+    radioPanel=speakerTap=false;
 }
 
 bool Controls::advance(uint32_t deltaMs) {
@@ -36,10 +39,25 @@ bool Controls::advance(uint32_t deltaMs) {
     const auto& a=traffic.flights[Arrival];
     const auto& d=traffic.flights[Departure];
     const Stage beforeA=a.stage, beforeD=d.stage;
+    const bool fuel=a.lowFuel;
+    const uint32_t before=traffic.ms;
     const int aSec=a.secondsLeft(), dSec=d.secondsLeft();
     const bool slot=a.stage==Stage::Final && a.remainingMs>=RunwayMs;
     traffic.advance(deltaMs);
-    runwayChanged=beforeA!=a.stage || beforeD!=d.stage || aSec!=a.secondsLeft() ||
+    // Space out first contacts. Don't play stale requests after a long skip.
+    auto crossed=[&](uint32_t at) {
+        return before<at && traffic.ms>=at && traffic.ms-at<1000;
+    };
+    if (crossed(700) && a.stage==Stage::Approach) com.say(a.callsign,Call::Inbound);
+    if (crossed(7300) && d.stage==Stage::Ready) com.say(d.callsign,Call::Ready);
+    if (crossed(15500)) com.say(traffic.flights[Overflight].callsign,Call::Contact);
+    if (!fuel && a.lowFuel) com.say(a.callsign,Call::LowFuel);
+    if (beforeA==Stage::Holding && a.stage==Stage::Approach && !a.lowFuel)
+        com.say(a.callsign,Call::Rejoin);
+    if (beforeA!=a.stage && a.stage==Stage::Landed) com.say(a.callsign,Call::Vacated);
+    if (beforeD==Stage::Waiting && d.stage==Stage::Ready) com.say(d.callsign,Call::Ready);
+    if (beforeD==Stage::Takeoff && d.stage==Stage::Departed) com.say(d.callsign,Call::Airborne);
+    runwayChanged=beforeA!=a.stage || beforeD!=d.stage || fuel!=a.lowFuel || aSec!=a.secondsLeft() ||
         dSec!=d.secondsLeft() || slot!=(a.stage==Stage::Final && a.remainingMs>=RunwayMs);
     if (!f) return runwayChanged;
     if (f->returning && !returning) {
@@ -76,6 +94,11 @@ Action Controls::issue() {
     const bool accepted=traffic.command(selected,routeHeading(),
         edit==Field::Altitude ? draft : f.targetAltitude,
         edit==Field::Speed ? draft : f.targetSpeed);
+    if (accepted) {
+        if (edit==Field::Altitude) com.say(f.callsign,Call::Altitude,f.targetAltitude);
+        else if (edit==Field::Speed) com.say(f.callsign,Call::Speed,f.targetSpeed);
+        else com.say(f.callsign,Call::Heading,f.targetHeading);
+    }
     dragging=false;
     edit=Field::None;
     return accepted ? Action::Issued : Action::Changed;
@@ -96,6 +119,14 @@ Action Controls::runway(int x,int y) {
         request=Clearance::Next;
     else return Action::None;
     if (!traffic.clear(selected,request)) return Action::None;
+    const char* code=traffic.flights[selected].callsign;
+    switch (request) {
+        case Clearance::Hold:    com.say(code,Call::Hold); break;
+        case Clearance::Land:    com.say(code,Call::Land); break;
+        case Clearance::Wait:    com.say(code,Call::Wait); break;
+        case Clearance::Takeoff: com.say(code,Call::Takeoff); break;
+        case Clearance::Next:    com.say(code,selected==Arrival?Call::Inbound:Call::Ready); break;
+    }
     lastClearance=request;
     runwayChanged=true;
     return Action::Cleared;
@@ -110,7 +141,20 @@ Action Controls::adjust(int direction) {
 }
 
 Action Controls::press(int x,int y,uint32_t now) {
-    if (x<0 || x>=Width || y<MapTop || y>=Height) return Action::None;
+    if (x<0 || x>=Width || y<0 || y>=Height) return Action::None;
+    if (y<MapTop) {
+        speakerTap=x<135;
+        return Action::None;
+    }
+    if (radioPanel) {
+        if (Quieter.contains(x,y)) com.volume=std::max(1,com.volume-1);
+        else if (Louder.contains(x,y)) com.volume=std::min(5,com.volume+1);
+        else if (Mute.contains(x,y)) com.muted=!com.muted;
+        else if (Replay.contains(x,y)) com.replay();
+        else if (x>=CloseX || y<MapBottom) radioPanel=false;
+        ++com.revision;
+        return Action::Changed;
+    }
     if (count) {
         for (int i=0;i<count;++i)
             if (choiceBox(i).contains(x,y)) return select(options[i]);
@@ -180,12 +224,18 @@ Action Controls::sample(bool down,int x,int y,uint32_t now) {
     if (!down) {
         held=canDrag=false;
         repeat=0;
+        if (speakerTap) {
+            speakerTap=false;
+            radioPanel=!radioPanel;
+            return Action::Changed;
+        }
         return dragging ? issue() : Action::None;
     }
     if (!held) {
         held=true;
         return press(x,y,now);
     }
+    if (x>=135 || y>=MapTop) speakerTap=false;
     if (repeat) {
         if (!(repeat<0 ? Less : More).contains(x,y)) repeat=0;
         else if (int32_t(now-repeatAt)>=0) {

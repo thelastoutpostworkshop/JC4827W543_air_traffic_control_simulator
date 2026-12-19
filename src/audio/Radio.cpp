@@ -1,0 +1,171 @@
+#include "Radio.h"
+#include <cstdio>
+#include <cstring>
+
+namespace radio {
+Wave waves[ClipCount];
+
+int loadEmbedded() {
+    int loaded=0;
+    for (int i=0;i<ClipCount;++i) {
+        waves[i]=parseWave(assets[i].data,assets[i].size);
+        if (waves[i].frames) ++loaded;
+    }
+    return loaded;
+}
+
+void Radio::clear() {
+    speaking_=haveLast_=false;
+    pending_=0;
+    ++revision;
+}
+
+void Radio::remove(int i) {
+    for (++i;i<pending_;++i) queue_[i-1]=queue_[i];
+    --pending_;
+}
+
+void Radio::say(const char* code,Call kind,int value) {
+    int who=0;
+    if (!code || value<0) return;
+    while (who<=int(Clip::AFR831) && strcmp(assets[who].name,code)!=0) ++who;
+    if (who>int(Clip::AFR831)) return;
+    const Message m{Clip(who),kind,value};
+    if (!speaking_) {
+        start(m);
+        return;
+    }
+    // Never splice a setting into a transmission in progress. Pending
+    // readbacks of that setting can be replaced by the latest one.
+    for (int i=pending_-1;i>=0;--i) {
+        const auto& old=queue_[i];
+        if (old.who!=m.who) continue;
+        const bool request=old.kind==Call::Inbound || old.kind==Call::Rejoin ||
+                           old.kind==Call::Ready || old.kind==Call::Contact;
+        if (request || old.kind==kind) remove(i);
+    }
+    if (pending_==Capacity) remove(queue_[0].kind==Call::LowFuel?1:0);
+    if (kind==Call::LowFuel) {
+        for (int i=pending_;i>0;--i) queue_[i]=queue_[i-1];
+        queue_[0]=m;
+    } else queue_[pending_]=m;
+    ++pending_;
+}
+
+void Radio::replay() {
+    if (haveLast_) say(callsign(),current_.kind,current_.value);
+    else say("ACA452",Call::Inbound);
+}
+
+void Radio::start(Message m) {
+    current_=m;
+    haveLast_=speaking_=true;
+    ++revision;
+    index_=count_=0;
+    position_=0;
+    part_=Part::Open;
+    // The callsign clips are grouped by pilot. Use the matching digit and
+    // phrase set throughout the readback, even across selection changes.
+    const int base=m.who<Clip::WJA217?int(Clip::V0D0):m.who<Clip::AFR831?int(Clip::V1D0):int(Clip::V2D0);
+    auto digit=[&](int d) { append(Clip(base+d%10)); };
+    auto phrase=[&](Clip c) { append(Clip(base+int(c)-int(Clip::V0D0))); };
+    auto fixed=[&](Clip clip,const char* text) {
+        append(clip);
+        snprintf(caption_,sizeof(caption_),"%s",text);
+    };
+    const bool request=m.kind==Call::Inbound || m.kind==Call::Ready ||
+        m.kind==Call::LowFuel || m.kind==Call::Contact || m.kind==Call::Rejoin;
+    if (request) append(m.who);
+    switch (m.kind) {
+        case Call::Inbound: fixed(Clip::Inbound,"Request landing"); break;
+        case Call::Ready:   fixed(Clip::Ready,"Ready on 07"); break;
+        case Call::Hold:    fixed(Clip::Hold,"Entering hold"); break;
+        case Call::Rejoin:  fixed(Clip::Rejoin,"Back inbound"); break;
+        case Call::Land:    fixed(Clip::Land,"Cleared to land"); break;
+        case Call::Vacated: fixed(Clip::Vacated,"Runway clear"); break;
+        case Call::Wait:    fixed(Clip::Wait,"Holding short"); break;
+        case Call::Takeoff: fixed(Clip::Takeoff,"Takeoff 07"); break;
+        case Call::Airborne:fixed(Clip::Airborne,"Airborne"); break;
+        case Call::LowFuel: fixed(Clip::LowFuel,"LOW FUEL"); break;
+        case Call::Contact: fixed(Clip::Contact,"Crossing"); break;
+        case Call::Heading:
+        case Call::Speed: {
+            const bool heading=m.kind==Call::Heading;
+            phrase(heading?Clip::V0Heading:Clip::V0Speed);
+            digit(m.value/100);
+            digit(m.value/10);
+            digit(m.value);
+            snprintf(caption_,sizeof(caption_),heading?"Heading %03d":"Speed %d kt",m.value);
+            break;
+        }
+        case Call::Altitude:
+            phrase(Clip::V0Altitude);
+            if (m.value>=1000) {
+                digit(m.value/1000);
+                phrase(Clip::V0Thousand);
+            }
+            if (m.value%1000) phrase(Clip::V0Half);
+            snprintf(caption_,sizeof(caption_),"%d feet",m.value);
+            break;
+    }
+    if (!request) append(m.who);
+}
+
+int Radio::sample() {
+    constexpr int ms=cue::sampleRate/1000;
+    const uint32_t t=position_++;
+    if (part_==Part::Word) {
+        const Wave& w=waves[int(words_[index_])];
+        // Linear interpolation to the existing 48 kHz stereo output.
+        int pcm=0;
+        if (w.frames) {
+            const uint32_t ratio=cue::sampleRate/w.rate;
+            const uint32_t i=t/ratio;
+            const int a=w.sample(i), b=w.sample(i+1);
+            pcm=a+(b-a)*int(t%ratio)/int(ratio);
+            if (position_<w.frames*ratio) return pcm;
+        }
+        part_=++index_==count_ ? Part::Close : Part::Gap;
+        position_=0;
+        return pcm;
+    }
+    if (part_==Part::Gap) {
+        if (position_>=ms*22) {
+            part_=Part::Word;
+            position_=0;
+        }
+        return 0;
+    }
+    if (part_==Part::Tail) {
+        if (position_>=ms*150) {
+            if (pending_) {
+                const Message next=queue_[0];
+                remove(0);
+                start(next);
+            } else {
+                speaking_=false;
+                ++revision;
+            }
+        }
+        return 0;
+    }
+    // Two short bursts of decaying noise simulate radio squelch.
+    const bool opening=part_==Part::Open;
+    const uint32_t duration=ms*(opening?55:95);
+    if (position_>=duration) {
+        part_=opening ? Part::Word : Part::Tail;
+        position_=0;
+    }
+    if (t%6==0) random_=1664525u*random_+1013904223u;
+    const int noise=int(random_>>16)-32768;
+    return noise*int(duration-t)/(int(duration)*(t<ms*4?4:10));
+}
+
+void Radio::render(cue::Block& out) {
+    for (auto& frame:out) {
+        const int pcm=speaking_?sample():0;
+        const auto value=int16_t(muted?0:pcm*volume/7);
+        frame={value,value};
+    }
+}
+} // namespace radio

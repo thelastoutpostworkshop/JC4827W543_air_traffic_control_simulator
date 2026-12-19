@@ -2,7 +2,7 @@
 
 Build an original touchscreen game about managing arrivals and departures on a shared runway. Bring the pressure of a busy shift to life with a modern, full-colour air traffic display, responsive controls and pilots who talk back through the connected speaker.
 
-**Loops 1–3 are complete on the JC4827W543.** Use the [demo guide](README.md#try-the-demo) to sequence traffic on runway 07. See [Loop 3](#loop-3--takeoffs-landings-and-holding-patterns) for test results. Loop 4 adds pilot communications.
+**Loops 1–4 are complete on the JC4827W543.** Use the [radio guide](README.md#listen-to-the-pilots) to try the pilot voices, live readbacks and low-fuel call. Loop 5 adds conflict detection and prediction.
 
 ## Design direction
 
@@ -106,10 +106,19 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 
 ### Loop 4 — Pilot communications
 
-- [ ] Queue short embedded WAV clips for pilot requests and readbacks without blocking input or simulation. Include a low-fuel call, volume and mute controls.
-- [ ] Add callsign fragments, different voices and radio clicks. Keep larger voice packs on optional microSD storage.
+- [x] Queue short embedded WAV clips for pilot requests and readbacks without blocking input or simulation. Include a low-fuel call, volume and mute controls.
+- [x] Add callsign fragments, different voices and radio clicks. Keep larger voice packs on optional microSD storage.
 
 **Done when** the player can change a heading during a radio call and the spoken response matches the selected flight.
+
+#### Loop 4 results from 19 December 2026
+
+- [x] Added three synthetic pilot voices, nine callsigns and 65 embedded WAV clips. The radio snapshots command values and callsigns, mixes button cues with speech and displays captions even when muted. New arrivals request priority if still awaiting clearance at 75 seconds. A low-fuel arrival can finish a hold but cannot enter another.
+- [x] Desktop tests passed for all 65 WAVs, spoken fragment order, overlapping requests, volume, mute and replay. In the live input test, AFR831 correctly read back heading 090 after a command issued during ACA452's call and a subsequent switch to WJA217. Existing simulation, touchscreen and rendering checks passed with AddressSanitizer and UndefinedBehaviorSanitizer.
+- [x] Maker Workshop compiled and uploaded `atc-jc4827w543` on COM8. Upload verification passed. Flash usage was 991,768 bytes (75% of the application partition) and static RAM usage was 52,640 bytes (16%).
+- [x] Charles confirmed that the pilot and heading matched during live operation. He also confirmed volume adjustment, muted captions, replay and unmute on the physical board.
+- [x] Serial capture confirmed 65/65 embedded clips, AFR831 playback, mute and level changes, ACA452's low-fuel transmission at 75 seconds and its landing readback. Measured 30.0–30.3 FPS, 287,912 bytes of free heap and 7,862,396 bytes of free PSRAM throughout the capture.
+- [x] A desktop simulation of the card loader accepted all 65 files from the [optional 24 kHz pack](extras/PortAlder-HD.zip) and retained embedded audio for invalid or missing files. The pack needs 2,866,684 bytes of PSRAM. Physical microSD playback remains unverified.
 
 ### Loop 5 — Conflict detection and prediction
 

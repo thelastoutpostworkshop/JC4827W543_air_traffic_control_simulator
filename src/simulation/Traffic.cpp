@@ -72,6 +72,7 @@ void Traffic::spawn(int id,bool closePair) {
     } else {
         f.callsign=requests[id][head_[id]];
         if (id==Arrival) {
+            arrivalSpawnMs_=ms;
             f.stage=Stage::Approach;
             f.pos=closePair?Point{225,87}:Point{68,174};
             f.targetHeading=closePair?90:70;
@@ -113,6 +114,7 @@ const char* Traffic::blocked(int id,Clearance c) const {
         case Clearance::Hold:
         case Clearance::Land:
             if (stage!=Stage::Approach) return "Not on approach";
+            if (c==Clearance::Hold && flights[id].lowFuel) return "Low fuel";
             if (c==Clearance::Land && occupant()>=0) return "Runway busy";
             return nullptr;
         case Clearance::Wait:
@@ -199,6 +201,7 @@ void Flight::move(uint32_t dt) {
                 stage=Stage::Approach;
                 break;
             case Stage::Final:
+                lowFuel=false;
                 path_.landing();
                 follow(Stage::Landing);
                 break;
@@ -290,6 +293,11 @@ void Traffic::advance(uint32_t elapsedDeltaMs) {
             if (f.canVector() || (f.remainingMs && f.stage!=Stage::Waiting)) f.remember();
             f.move(StepMs);
         }
+        // Evaluate at this tick, even when one frame spans several steps.
+        Flight& a=flights[Arrival];
+        const uint32_t age=ms-remainderMs_-arrivalSpawnMs_;
+        if ((a.stage==Stage::Approach || a.stage==Stage::Holding) && age>=LowFuelMs)
+            a.lowFuel=true;
     }
 }
 

@@ -1,11 +1,12 @@
 #pragma once
 
 #include <stdint.h>
+namespace radio { class Radio; }
 
 namespace board {
 
 // Start after Serial. Only a display failure prevents the demo from running.
-bool begin();
+bool begin(radio::Radio& radio);
 
 // Pixels starts at the first requested row, in native RGB565, 480 pixels per row.
 void present(uint16_t *pixels, int y, int rows);

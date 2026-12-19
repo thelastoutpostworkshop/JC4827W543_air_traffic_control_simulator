@@ -5,7 +5,7 @@ namespace atc {
 constexpr int FlightCount=3;
 constexpr int MinAltitude=500, MaxAltitude=9500;
 constexpr int MinSpeed=120, MaxSpeed=300;
-constexpr uint32_t WaitMs=10000;
+constexpr uint32_t WaitMs=10000, LowFuelMs=75000;
 constexpr int Arrival=0, Departure=1, Overflight=2;
 
 enum class Stage { Approach, Ready, Overflight, Holding, Final, Landing, Landed,
@@ -21,7 +21,7 @@ struct Flight {
     float angle; // Screen radians clockwise from east
     int altitudeFt, speedKt;
     int targetHeading, targetAltitude, targetSpeed;
-    bool returning;
+    bool returning, lowFuel;
     Point trail[5];
     int trailCount;
 
@@ -68,5 +68,6 @@ private:
     void spawn(int id,bool closePair=false);
     int head_[2]{};
     uint32_t remainderMs_;
+    uint32_t arrivalSpawnMs_;
 };
 } // namespace atc

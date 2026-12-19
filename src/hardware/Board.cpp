@@ -1,5 +1,6 @@
 #include "Board.h"
-#include "../audio/Cue.h"
+#include "../audio/Radio.h"
+#include "VoicePack.h"
 
 #include <Arduino.h>
 #include <Arduino_GFX_Library.h>
@@ -58,11 +59,12 @@ bool beginTouch() {
 cue::Chime chime;
 i2s_chan_handle_t speaker = nullptr;
 constexpr int dmaCount = 8;
-int requested = 0, submitted = 0;
-size_t offset = 0;
-uint32_t startedMs = 0, reportAtMs = 0;
-volatile uint32_t nonSilentBlocks = 0;
-uint32_t initialBlocks = 0;
+radio::Radio* pilot=nullptr;
+cue::Block mixed;
+int requested=0, submitted=0;
+size_t offset=sizeof(mixed);
+uint32_t lastWriteMs=0, lastRevision=0;
+volatile uint32_t nonSilentBlocks=0;
 
 // Called after transmission, before the driver clears the buffer for silence.
 // Only inspect a few samples here. Logging stays in the main loop.
@@ -116,21 +118,30 @@ esp_err_t beginSpeaker() {
 }
 
 void play(int blocks) {
-  if (!speaker) {
-    Serial.println("[audio] I2S unavailable");
-    return;
-  }
-  requested = blocks;
-  submitted = 0;
-  offset = 0;
-  initialBlocks = nonSilentBlocks;
-  startedMs = millis();
+  if (!speaker || pilot->muted) return;
+  requested=blocks;
+  submitted=0;
   service();
+}
+
+// Mix onto the existing stream so accepting a touch never cuts off a pilot.
+void mixBlock() {
+  const bool talking=pilot->active();
+  pilot->render(mixed);
+  if (submitted>=requested) return;
+  const auto& tone=chime.block(submitted++,requested);
+  if (pilot->muted) return;
+  const int divisor=talking ? 9 : 3;
+  for (int i=0;i<cue::frames;++i) {
+    const int16_t value=mixed[i].left+tone[i].left*pilot->volume/divisor;
+    mixed[i]={value,value};
+  }
 }
 
 }  // namespace
 
-bool begin() {
+bool begin(radio::Radio& receiver) {
+  pilot=&receiver;
   Serial.printf("[board] flash=%" PRIu32 " PSRAM=%" PRIu32 " free PSRAM=%" PRIu32
                 " heap=%" PRIu32 " bytes\n",
                 ESP.getFlashChipSize(), ESP.getPsramSize(), ESP.getFreePsram(), ESP.getFreeHeap());
@@ -146,6 +157,9 @@ bool begin() {
 
   touchReady = beginTouch();
   Serial.println(touchReady ? "[touch] GT911 detected at 0x5D" : "[touch] GT911 unavailable");
+  const int loaded=radio::loadEmbedded();
+  Serial.printf("[radio] %d/%d embedded WAVs ready\n",loaded,radio::ClipCount);
+  loadVoicePack(radio::assets,radio::waves,radio::ClipCount);
   const esp_err_t result = beginSpeaker();
   Serial.printf("[audio] I2S 48 kHz 16-bit stereo %s\n", esp_err_to_name(result));
   return true;
@@ -216,33 +230,42 @@ void testSpeaker() {
 }
 
 void service() {
-  if (!requested) return;
-  if (submitted < requested && millis() - startedMs > 1200) {
-    Serial.printf("[audio] stalled, submitted %d/%d blocks\n", submitted, requested);
-    requested = 0;
+  const uint32_t now=millis();
+  if (lastRevision!=pilot->revision) {
+    lastRevision=pilot->revision;
+    Serial.printf("[radio] %s %s volume=%d muted=%d queued=%d nonzero TX=%lu\n",
+        pilot->active()?pilot->callsign():"idle",pilot->active()?pilot->caption():"",
+        pilot->volume,int(pilot->muted),pilot->pending(),(unsigned long)nonSilentBlocks);
+  }
+  if (!speaker) {
+    // Keep captions running even on a board without working I2S.
+    static uint32_t last=0;
+    if (!pilot->active()) last=now;
+    else if (now-last>=10) {
+      last+=10;
+      pilot->render(mixed);
+    }
     return;
   }
-  while (submitted < requested) {
-    const auto& block = chime.block(submitted, requested);
-    const auto* bytes = reinterpret_cast<const uint8_t*>(block);
-    size_t written = 0;
-    const esp_err_t result = i2s_channel_write(speaker, bytes + offset,
-                                              sizeof(block) - offset, &written, 0);
-    if (result != ESP_OK && result != ESP_ERR_TIMEOUT) {
-      requested = 0;
-      Serial.printf("[audio] write failed %s\n", esp_err_to_name(result));
+  // The driver has 80 ms of DMA buffering. Only consume more speech once
+  // the previous block has been accepted, retaining partial writes.
+  for (int n=0;n<=dmaCount;++n) {
+    if (offset==sizeof(mixed)) {
+      if (submitted>=requested && !pilot->active()) return;
+      mixBlock();
+      offset=0;
+      lastWriteMs=now;
+    }
+    const auto* bytes=reinterpret_cast<const uint8_t*>(mixed);
+    size_t written=0;
+    const auto result=i2s_channel_write(speaker,bytes+offset,sizeof(mixed)-offset,&written,0);
+    if ((result!=ESP_OK && result!=ESP_ERR_TIMEOUT) || now-lastWriteMs>1200) {
+      Serial.printf("[audio] I2S stalled (%s), retaining captions\n",esp_err_to_name(result));
+      speaker=nullptr;
       return;
     }
-    offset += written;
-    if (offset < sizeof(block)) return; // DMA queue full. Retry on the next loop.
-    offset = 0;
-    if (++submitted == requested) reportAtMs = millis() + (dmaCount + 2) * 10;
-  }
-  if (int32_t(millis() - reportAtMs) >= 0) {
-    Serial.printf("[audio] %d ms submitted=%d nonzero TX blocks=%lu total=%lu\n",
-                  requested * 10, submitted, (unsigned long)(nonSilentBlocks - initialBlocks),
-                  (unsigned long)nonSilentBlocks);
-    requested = 0;
+    offset+=written;
+    if (offset<sizeof(mixed)) return;
   }
 }
 

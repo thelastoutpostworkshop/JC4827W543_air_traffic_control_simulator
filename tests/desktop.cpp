@@ -36,6 +36,8 @@ void testAudio() {
 
 void testTraffic();
 void testRunway();
+void testWave();
+void testRadio();
 
 Action tap(Controls& ui,int x,int y=246) {
     const uint32_t now=ui.traffic.ms;
@@ -150,8 +152,54 @@ void testControls() {
     assert(f.targetSpeed==170 && f.targetHeading==inward);
 }
 
+void testLiveRadio() {
+    Controls ui;
+    cue::Block audio;
+    ui.advance(700);
+    assert(ui.com.active() && !strcmp(ui.com.callsign(),"ACA452"));
+    for (int i=0;i<40;++i) {
+        ui.com.render(audio);
+        ui.advance(10);
+    }
+    // Issue a heading to another aircraft during the first transmission.
+    const auto& f=ui.traffic.flights[Overflight];
+    const int x=int(f.pos.x), y=int(f.pos.y);
+    ui.sample(true,x,y,1100);
+    ui.sample(true,x+50,y,1150);
+    ui.sample(false,0,0,1200);
+    assert(f.targetHeading==90 && ui.com.pending()==1);
+    tap(ui,201,155);
+    assert(ui.selected==Departure);
+    for (int i=0;i<600 && strcmp(ui.com.callsign(),"ACA452")==0;++i) {
+        ui.com.render(audio);
+        ui.advance(10);
+    }
+    assert(ui.com.active() && !strcmp(ui.com.callsign(),"AFR831"));
+    assert(strstr(ui.com.caption(),"090") && f.heading()==90);
+    tap(ui,19,14);
+    assert(ui.radioPanel);
+    tap(ui,126);
+    tap(ui,267);
+    assert(ui.com.volume==2 && ui.com.muted);
+    ui.com.render(audio);
+    for (auto s:audio) assert(!s.left && !s.right);
+    tap(ui,183);
+    tap(ui,267);
+    tap(ui,370);
+    assert(ui.com.pending()==1 && ui.com.volume==3 && !ui.com.muted);
+    tap(ui,450);
+    assert(!ui.radioPanel && ui.selected==Departure);
+    ui.reset();
+    ui.advance(LowFuelMs);
+    assert(ui.traffic.flights[Arrival].lowFuel && ui.com.active());
+    assert(!strcmp(ui.com.caption(),"LOW FUEL"));
+}
+
 void test(Screen screen) {
     testAudio();
+    testWave();
+    testRadio();
+    testLiveRadio();
     testTraffic();
     testRunway();
     testControls();
@@ -268,7 +316,7 @@ void test(Screen screen) {
     std::fill(panel.begin(),panel.end(),0);
     ui.cancel();
     checkFrame(false,false);
-    fprintf(stderr,"Passed runway sequencing, hold, queues, audio, 15/30/60 FPS replay, forecasts, controls, close pair and 480 scene checks with partial redraw.\n");
+    fprintf(stderr,"Passed WAV and radio tests, live heading readbacks, fuel, runway sequencing, hold, queues, audio, 15/30/60 FPS replay, forecasts, controls, close pair and 480 scene checks with partial redraw.\n");
 }
 
 int main(int argc,char** argv) {
@@ -282,12 +330,31 @@ int main(int argc,char** argv) {
 #ifdef _WIN32
     _setmode(_fileno(stdout),_O_BINARY);
 #endif
+    radio::loadEmbedded();
+    if (argc>1 && strcmp(argv[1],"--radio-demo")==0) {
+        radio::Radio com;
+        com.say("ACA452",radio::Call::Inbound);
+        com.say("WJA217",radio::Call::Takeoff);
+        com.say("AFR831",radio::Call::Heading,35);
+        com.say("ACA452",radio::Call::Altitude,2500);
+        while (com.active()) {
+            cue::Block block;
+            com.render(block);
+            fwrite(block,sizeof(block),1,stdout);
+        }
+        return 0;
+    }
     Controls ui;
     ui.reset(argc>1 && strcmp(argv[1],"--close-pair")==0);
     unsigned ms; int selected,x,y;
     std::vector<unsigned char> rgb8(Width*Height*3);
     while (scanf("%u%d%d%d",&ms,&selected,&x,&y)==4) {
         if (selected < -1 || selected>8 || ms<ui.traffic.ms) return 1;
+        // Run the same 10 ms mixer as I2S to time captions on the desktop.
+        for (unsigned i=ui.traffic.ms/10;ui.com.active() && i<ms/10;++i) {
+            cue::Block block;
+            ui.com.render(block);
+        }
         ui.advance(ms-ui.traffic.ms);
         if (selected>=FlightCount) screen.testPattern(selected-FlightCount,165888,7602176);
         else {

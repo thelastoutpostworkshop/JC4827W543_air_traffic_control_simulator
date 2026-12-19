@@ -17,8 +17,8 @@ Color* allocateFrame() {
 void RadarApp::begin() {
     const uint32_t waiting=millis();
     while (!Serial && millis()-waiting<900) delay(10);
-    Serial.println("\n[atc] Port Alder / Loop 3 / atc-jc4827w543");
-    if (!board::begin()) return;
+    Serial.println("\n[atc] Port Alder / Loop 4 / atc-jc4827w543");
+    if (!board::begin(ui_.com)) return;
 #if ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
     // A closed serial capture must never stall the display on USB backpressure.
     Serial.setTxTimeoutMs(0);
@@ -35,7 +35,7 @@ void RadarApp::begin() {
     nextFrameUs_=micros()+FrameUs;
     ready_=true;
     board::acknowledge(); // One ready chime lets us check sound without a touch.
-    Serial.println("[atc] Runway 07 ready. Select ACA452 to hold or land, WJA217 to wait or take off.");
+    Serial.println("[atc] Tower online. Tap the speaker to adjust volume, mute or replay.");
 }
 
 void RadarApp::refresh(bool controls, bool hintOnly) {
@@ -132,6 +132,7 @@ void RadarApp::update() {
             armingTest_=false;
             target_=0;
             ui_.cancel();
+            ui_.com.clear();
             board::acknowledge();
             showTest();
             Serial.println("[test] Touch the highlighted targets in order.");
@@ -163,9 +164,10 @@ void RadarApp::update() {
             }
             if (action==Action::Selected || action==Action::Issued) {
                 const Flight& f=ui_.traffic.flights[ui_.selected];
-                Serial.printf("[%s] %s target hdg=%03d alt=%d spd=%d update=%lu us\n",
+                Serial.printf("[%s] %s target hdg=%03d alt=%d spd=%d update=%lu us radio=%s queued=%d\n",
                     action==Action::Issued?"command":"select",f.callsign,f.targetHeading,
-                    f.targetAltitude,f.targetSpeed,(unsigned long)(micros()-detected));
+                    f.targetAltitude,f.targetSpeed,(unsigned long)(micros()-detected),
+                    ui_.com.active()?ui_.com.callsign():"idle",ui_.com.pending());
             }
         }
     }

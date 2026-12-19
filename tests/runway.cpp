@@ -59,6 +59,38 @@ void testWaitAndHold() {
     issue(t,Arrival,Clearance::Land);
 }
 
+void testLowFuel() {
+    Traffic t;
+    const auto& a=t.flights[Arrival];
+    t.advance(LowFuelMs-1);
+    assert(!a.lowFuel);
+    Traffic cleared=t;
+    issue(cleared,Arrival,Clearance::Land);
+    cleared.advance(1);
+    assert(!cleared.flights[Arrival].lowFuel);
+
+    issue(t,Arrival,Clearance::Hold);
+    t.advance(1);
+    assert(a.lowFuel && a.stage==Stage::Holding);
+    assert(!t.flights[Departure].lowFuel && !t.flights[Overflight].lowFuel);
+    t.advance(a.remainingMs);
+    assert(a.lowFuel && a.stage==Stage::Approach);
+    issue(t,Arrival,Clearance::Hold,false);
+    assert(std::strcmp(t.blocked(Arrival,Clearance::Hold),"Low fuel")==0);
+    issue(t,Arrival,Clearance::Land);
+    assert(a.lowFuel);
+    t.advance(a.remainingMs);
+    assert(!a.lowFuel && a.stage==Stage::Landing);
+
+    // A new arrival starts its own timer, even between simulation ticks.
+    t.advance(RunwayMs+1);
+    issue(t,Arrival,Clearance::Next);
+    t.advance(LowFuelMs-1);
+    assert(!a.lowFuel);
+    t.advance(StepMs);
+    assert(a.lowFuel);
+}
+
 void testRunwayWindow() {
     Traffic t;
     t.advance(90000); // Start a long final from the far side of the airport.
@@ -130,6 +162,7 @@ void testRunwayReplay() {
 
 void testRunway() {
     testWaitAndHold();
+    testLowFuel();
     testRunwayWindow();
     testRunwayReplay();
 }
