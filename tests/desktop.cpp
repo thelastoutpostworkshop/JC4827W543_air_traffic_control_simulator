@@ -44,6 +44,7 @@ void testShift();
 void testShiftTrack();
 void testShiftLabels();
 void testWeather();
+void testLabelMotion();
 
 Action tap(Controls& ui,int x,int y=246) {
     const uint32_t now=ui.traffic.ms;
@@ -299,6 +300,7 @@ void test(Screen screen) {
     testShiftTrack();
     testShiftLabels();
     testWeather();
+    testLabelMotion();
     testRush();
     testAlerts();
     testControls();

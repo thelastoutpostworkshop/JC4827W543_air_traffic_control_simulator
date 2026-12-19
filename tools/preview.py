@@ -29,6 +29,7 @@ def build():
                     "tests/desktop.cpp", "tests/traffic.cpp", "tests/runway.cpp", "tests/wave.cpp", "tests/radio.cpp",
                     "tests/rush.cpp", "tests/separation.cpp", "tests/shift.cpp",
                     "tests/shift_track.cpp", "tests/shift_labels.cpp", "tests/weather.cpp",
+                    "tests/label_motion.cpp",
                     *sources, "-o", target], cwd=ROOT, check=True)
     return launcher + [target]
 

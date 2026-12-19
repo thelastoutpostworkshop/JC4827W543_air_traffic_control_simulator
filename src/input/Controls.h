@@ -2,6 +2,7 @@
 #include "../simulation/Conflict.h"
 #include "../audio/Radio.h"
 #include "../gameplay/Shift.h"
+#include "../graphics/Labels.h"
 
 namespace atc {
 enum class Field { None, Heading, Altitude, Speed };
@@ -65,6 +66,7 @@ struct Controls {
     Box choiceBox(int index) const;
 
 private:
+    LabelTrack tracks[ShiftCount]{};
     bool held=false, canDrag=false, speakerTap=false, drillsTap=false, weatherTap=false;
     Encounter encounter;
     uint32_t projectedAt=0;

@@ -16,6 +16,7 @@ void Controls::reset(bool closePair) {
     selected=-1;
     drill=Drill::Practice;
     com.clear();
+    for (auto& t:tracks) t={};
     traffic.reset(closePair);
     scan(true);
     runwayChanged=true;
@@ -25,6 +26,7 @@ void Controls::reset(bool closePair) {
 void Controls::startDrill(Drill mode) {
     reset();
     drill=mode;
+    for (auto& t:tracks) t={};
     if (mode==Drill::Shift) {
         shift.start(com);
         layout();
@@ -60,15 +62,15 @@ void Controls::scan(bool force) {
 
 void Controls::layout() {
     if (inShift()) {
-        layoutShift(shift,poses,shiftLabels);
+        layoutShift(shift,poses,shiftLabels,tracks);
         return;
     }
     // Retain the actual boxes on screen for the next touch event.
     const bool showPath=selected>=0 && (traffic.flights[selected].airborne() ||
         traffic.flights[selected].stage==Stage::Takeoff || traffic.flights[selected].stage==Stage::Landing);
     if (showPath) Traffic::project(traffic.flights[selected],routeHeading(),path,PathSize);
-    placeLabels(traffic.flights,labels,path,showPath?PathSize:0,
-                conflict.active()?&conflict.point:nullptr);
+    placeLabels(traffic.flights,labels,path,showPath && dragging?PathSize:0,
+                conflict.active()?&conflict.point:nullptr,tracks,elapsed());
 }
 
 void Controls::cancel() {

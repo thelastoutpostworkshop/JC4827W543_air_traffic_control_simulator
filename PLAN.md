@@ -176,6 +176,16 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 - [x] COM8 confirmed Loop 7A, GT911 touch and all 67 audio clips. During a 60-second capture in practice with weather on, all reporting windows measured 30.0 FPS. Average draw and transfer times ranged from 15.4 to 17.2 ms. The longest frame was 29.5 ms. Free heap stayed at 274,056 bytes and free PSRAM at 7,862,396 bytes.
 - [x] A second COM8 capture covered ACA452's low-fuel alert with WX live. The alert window averaged 30.0 FPS and 16.6 ms per draw and transfer, with a peak of 44.1 ms. Free heap and PSRAM stayed unchanged. Neither capture included a WX tap or a flight conflict.
 
+#### Loop 7A.1 follow-up from 19 December 2026
+
+- [x] Keep the storm intensity consistent across runway 07 in live and forecast views. Retain runway lights, flight symbols and warnings above the weather. The desktop contrast check covers the storm core over the runway at 60 seconds.
+- [x] Carry each callsign's position between frames in practice, both drills and the scored shift. Slide labels aside before they overlap, use the displayed boxes for taps and reset their history when traffic changes. A label may still need to change sides when space runs out.
+- [x] In 30 FPS desktop replays of practice, Crossing, Runway and the reference shift, moves over 24 pixels fell from 251 to zero. The regression suite also checks practice with ACA452 selected, repeated draws at the same instant, tap targets, warning clearance and full versus partial redraws. AddressSanitizer and UndefinedBehaviorSanitizer passed.
+- [x] A separate desktop stress run covered 60 randomized shifts and 30 practice sessions (486,000 frames). No labels overlapped, obscured a flight or alert, left the map or changed on a repeated redraw. Isolated moves over 24 pixels still occurred, but none repeated on the same flight within half a second while the aircraft was moving less than two pixels per frame.
+- [x] Arduino Maker Workshop compiled and uploaded `atc-jc4827w543` to COM8 and verified the flash hash. Loop 7A.1 used 1,034,360 bytes of flash (78% of the application partition) and 66,392 bytes of static RAM (20%).
+- [x] A 60-second COM8 capture confirmed Loop 7A.1, GT911 touch and all 67 audio clips. Live weather in practice ran at 30.0–30.1 FPS. Drawing and transfer averaged 15.4–17.4 ms per frame, peaking at 31.2 ms. Free heap and PSRAM held at 273,944 and 7,862,396 bytes respectively.
+- [ ] On the touchscreen, start Drills → Crossing. Tap the centre of the traffic banner, then +30s WX. Let ACA452 and AFR831 pass and check both callsigns and the storm over runway 07. The practice capture did not include this drill.
+
 ### Loop 8 — Menus, progression and high scores
 
 - [ ] Add airport and shift selection, night shifts and career progression. Save best scores and progress using Preferences/NVS.

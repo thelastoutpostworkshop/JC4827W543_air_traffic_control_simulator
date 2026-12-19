@@ -68,9 +68,7 @@ constexpr Band levels[]={
 };
 
 Color blend(Color base,Band band,int x,int y) {
-    // Keep the runway and its markings legible when a cell passes over it.
     int a=band.alpha;
-    if (x>170 && x<313 && std::abs(4*(x-242)+9*(y-121))<99) a/=3;
     // Fade behind the compass and scale without cutting a rectangular
     // hole out of a storm as it leaves the northwest corner.
     if (x<98 && y<109) {

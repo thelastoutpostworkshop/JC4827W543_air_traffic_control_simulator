@@ -11,6 +11,25 @@ namespace {
 using Pixels=std::vector<Color>;
 constexpr int First=Width*MapTop, End=Width*MapBottom;
 
+void runwayCoverage() {
+    // Isolate precipitation opacity from the underlying runway paint.
+    // Over the storm core even a white base should lose most of its contrast.
+    Weather weather;
+    Damage restore;
+    weather.update(60000,true,restore);
+    Pixels black(Width*Height),white(Width*Height,rgb(0xffffff));
+    const Box center{238,117,9,9};
+    weather.compose(black.data(),center);
+    weather.compose(white.data(),center);
+    for (int y=center.y;y<center.y+center.h;++y) {
+        for (int x=center.x;x<center.x+center.w;++x) {
+            const int index=y*Width+x;
+            const int contrast=((white[index]>>5)&63)-((black[index]>>5)&63);
+            assert(contrast<32);
+        }
+    }
+}
+
 // A fresh display has no cached precipitation, old symbols or damage history.
 Pixels snapshot(Controls ui) {
     Pixels frame(Width*Height),map(Width*Height);
@@ -44,6 +63,7 @@ Pixels withoutWeather(Controls ui,const Pixels& wet) {
 } // namespace
 
 void testWeather() {
+    runwayCoverage();
     Controls ui;
     Pixels frame(Width*Height),map(Width*Height),panel(Width*Height);
     Screen screen{frame.data(),map.data()};
@@ -99,7 +119,12 @@ void testWeather() {
     Controls replay;
     replay.startDrill(Drill::Crossing);
     replay.advance(12000);
-    const auto jump=snapshot(replay);
+    // Compare the same label history. A single long step skips the small
+    // avoidance moves made by the labels in the incremental render.
+    Controls direct=ui;
+    direct.traffic=replay.traffic;
+    direct.conflict=replay.conflict;
+    const auto jump=snapshot(direct);
     assert(std::equal(panel.begin()+First,panel.begin()+End,jump.begin()+First));
 
     tap(230,14);
