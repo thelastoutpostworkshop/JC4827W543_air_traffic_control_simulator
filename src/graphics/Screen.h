@@ -8,6 +8,7 @@ struct Screen {
     Color* map;
     Damage previous{}, changed{};
     bool invalid=true;
+    bool reportVisible=false;
     uint32_t radioRevision=0;
     void begin();
     void paint(Controls& ui, bool header=true, bool controls=true, bool hintOnly=false);

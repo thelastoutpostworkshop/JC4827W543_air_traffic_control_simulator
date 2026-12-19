@@ -1,10 +1,44 @@
 # Port Alder
 
-Control arrivals and departures at a fictional coastal airport on the 480 × 272 **JC4827W543**. Guide aircraft around predicted conflicts and keep runway 07 clear for incoming traffic. Tap **Drills** for two short challenges, or stay in practice and listen to the pilots read back your commands.
+Control arrivals and departures at a fictional coastal airport on the 480 × 272 **JC4827W543**. Tap **Drills → Play shift** for a three-minute challenge, try a conflict drill or stay in practice to learn the controls.
 
 ![WJA217 accelerating on runway 07 while ACA452 holds to the west](docs/radar.png)
 
 *Desktop rendering from the firmware's RGB565 drawing code. The amber lights and countdown identify an occupied runway.*
+
+## Play a three-minute shift
+
+Tap **Drills → Play shift**. The clock starts immediately. WJA217 is selected at the runway entrance. Tap **Take off**, then **Land** for ACA452. Landing clearance authorizes touchdown at the time shown on the button. You can give it while the runway is still occupied.
+
+![Launch decision at 0:50 with JBU624 on short final](docs/shift.png)
+
+The top bar shows elapsed time, the score and completed flights. A conflict temporarily replaces the score with both callsigns and the gap or countdown. Each aircraft needs 16 seconds on the runway. The map keeps moving while you use the controls.
+
+- Tap an aircraft or its label. **Next** cycles through requests. **List** returns to the flight strips. A check mark identifies a booked departure or cleared arrival.
+- **Take off** starts a departure now. **Queue** reserves a future launch at the displayed time, then starts it automatically if the runway is still safe. Booking opens 30 seconds before the planned departure. If a new hold makes a booked launch unsafe, the pilot requests clearance again.
+- **Land** clears an arrival for its scheduled touchdown. **Hold** adds 25 seconds and cancels landing clearance. Clear the pilot again after a hold. **UAL385** calls at 1:15 with low fuel and cannot hold.
+- Tap **Shift menu** at the top right to restart or switch to a drill or practice. Switching discards the current shift. The speaker controls work during play.
+
+### Aim for 700 points
+
+| Time | What to do |
+| --- | --- |
+| 0:00 | Launch WJA217 within five seconds. Clear ACA452 to land before 0:30. |
+| 0:32 | Clear JBU624 to land at 1:02. |
+| 0:50 | Queue POE348 for 1:20. Launching now would force JBU624 to circle. |
+| 1:15 | Clear UAL385 to land at 1:38 when the low-fuel call arrives. |
+| 1:40 | Clear DAL790 to land at 2:10. |
+| 1:58 | Queue AAL785 for 2:28. The runway clears at 2:44. |
+
+Each completed flight earns 100 points. A delay costs one point per second past the [reference runway times](PLAN.md#first-shift-test-case), rounded up. Departures get five seconds of grace. Delays are counted when the flight clears the runway. Each forced go-around, missed landing clearance or emergency landing without clearance costs 50 points. A warning by itself costs nothing. Scores stop at zero.
+
+At **3:00** the report shows your score, deductions and a decision to revisit. **Replay** starts the same shift immediately. **Practice** returns to free play. Both keep the volume and mute settings.
+
+![Shift report after recovering from an early departure](docs/shift-report.png)
+
+### Try to recover from an early launch
+
+Launch POE348 at 0:50, then select JBU624. Its forced circuit leaves only 11 seconds before UAL385. Tap **Hold** twice more, then **Land** for JBU624. Clear UAL385 as usual. At 1:40, hold DAL790 once and clear it to land again. Launch AAL785 at 1:55, after UAL385 vacates. All seven flights can still finish by 2:51 for **550 points**.
 
 ## Try the conflict drills
 
@@ -29,7 +63,7 @@ Tap the **speaker → Mute**, then **Drills → Runway**. The exercise starts at
 
 ![Muted runway exercise showing two arrivals 11 seconds apart and a hold command](docs/runway-conflict.png)
 
-Only this drill permits the early launch. Practice keeps the short-final lockout and previews a conflict when you select a ready departure. The drills cover a single decision at a time. The full scored shift is planned for Loop 6.
+Both the runway drill and the scored shift permit the early launch. Practice keeps the short-final lockout and previews a conflict when you select a ready departure. The drill extends JBU624's hold automatically if you miss the decision. In the scored shift you manage the remaining flights and must issue a new landing clearance after a hold.
 
 ## Listen to the pilots
 
@@ -95,7 +129,7 @@ Open this folder as a trusted local sketch in VS Code. In Arduino Maker Workshop
 
 With AI integration enabled, use the Maker Workshop MCP tools to compile the named profile. Discover the native USB serial port each time the board reconnects. Upload the current build with the same profile and port. An upload replaces the existing firmware. Serial diagnostics at **115200 baud** report frame rate, render and transfer time, heap, PSRAM, selection and commands. Follow `[clear]` for accepted runway commands and `[rwy]` for occupancy and countdowns. Compare the target values in `[command]` with the selected flight's current values in `[atc]`. Touch timing starts at detection and ends after transmitting the updated frame.
 
-Watch `[drill]` for exercise starts and `[conflict]` for warnings, escalation and resolution. The log identifies the two flights, time remaining in milliseconds and the predicted location in screen pixels.
+Watch `[drill]` for exercise starts and `[conflict]` for drill warnings, escalation and resolution. During a scored game, `[shift]` shows orders, runway use, completed flights, delays, conflicts and score.
 
 ## Preview and test on a computer
 
@@ -104,6 +138,7 @@ From the repository root, use Python 3 with a C++17 compiler (`g++` or `clang++`
 ```sh
 python tools/preview.py --test
 python tools/preview.py
+python tools/preview.py --shift
 python tools/preview.py --close-pair
 python tools/preview.py --radio-demo out/pilots.wav
 python tools/preview.py --ms 7000 --flight ACA452 --snapshot out/arrival.png
@@ -113,7 +148,7 @@ Use the mouse to tap, drag and hold. The preview shares the simulation, input lo
 
 The tests compare timed flight commands and a hold, takeoff and landing sequence at 15, 30 and 60 FPS. They also check runway availability at the exact 16-second limit and one tick later, queue advancement, closed holding paths, route prediction, touchscreen controls, label placement, partial redraw, WAV parsing, readback order, gain, mute, low fuel, the command queue and both audio cues.
 
-The Loop 5 tests compare the airborne forecast against actual motion in 25 ms steps and exercise the muted controls, warning priority and both runway decisions.
+The conflict tests compare the airborne forecast against actual motion in 25 ms steps and exercise the muted controls, warning priority and both runway decisions. Shift tests replay all seven flights with direct and queued departures, compare full and partial redraws through both reports, and check one-tap replay, randomized clearances and an unattended shift.
 
 ## Regenerate the voice bank
 

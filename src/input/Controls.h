@@ -1,16 +1,20 @@
 #pragma once
 #include "../simulation/Conflict.h"
 #include "../audio/Radio.h"
+#include "../gameplay/Shift.h"
 
 namespace atc {
 enum class Field { None, Heading, Altitude, Speed };
-enum class Action { None, Changed, Choose, Selected, Issued, Cleared, Drill };
-enum class Drill { Practice, Crossing, Runway };
+enum class Action { None, Changed, Choose, Selected, Issued, Cleared, Drill, ShiftOrder };
+enum class Drill { Practice, Crossing, Runway, Shift };
 
 constexpr int CloseX=426, ValuesX=126, ValueWidth=100;
 constexpr int DrillsX=377;
-constexpr Box CrossingButton{0,220,142,52}, RunwayButton{142,220,142,52},
-              PracticeButton{284,220,142,52}, SpaceButton{231,220,249,52};
+constexpr Box ShiftButton{0,220,120,52}, CrossingButton{120,220,102,52},
+              RunwayButton{222,220,102,52}, PracticeButton{324,220,102,52},
+              SpaceButton{231,220,249,52};
+constexpr Box PlanButton{124,220,116,52}, NowButton{240,220,150,52},
+              CycleButton{390,220,90,52};
 constexpr Box Quieter{100,220,56,52}, Louder{156,220,56,52},
               Mute{212,220,106,52}, Replay{318,220,108,52};
 constexpr Box Less{112,MapBottom,60,52}, More{270,MapBottom,60,52},
@@ -26,6 +30,13 @@ struct Controls {
     radio::Radio com;
     bool radioPanel=false, drillPanel=false;
     Drill drill=Drill::Practice;
+    Shift shift;
+    Pose poses[ShiftCount]{};
+    Box shiftLabels[ShiftCount]{};
+    bool inShift() const { return drill==Drill::Shift; }
+    uint32_t elapsed() const { return inShift()?shift.ms:traffic.ms; }
+    int ordered=-1;
+    Order lastOrder=Order::Land;
     Conflict conflict;
     Box labels[FlightCount]{};
     static constexpr int PathSize=32;
@@ -63,6 +74,7 @@ private:
     Action select(int id);
     Action issue();
     Action runway(int x,int y);
+    Action shiftPress(int x,int y);
     Action adjust(int direction);
 };
 } // namespace atc

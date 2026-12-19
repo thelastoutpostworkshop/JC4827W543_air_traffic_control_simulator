@@ -23,11 +23,12 @@ def build():
         compiler, target = "g++", "out/radar"
     else:
         raise SystemExit("Install a C++17 compiler (g++ or clang++) to build the preview.")
-    sources = [p.relative_to(ROOT).as_posix() for folder in ("graphics", "simulation", "input", "audio")
+    sources = [p.relative_to(ROOT).as_posix() for folder in ("graphics", "simulation", "input", "audio", "gameplay")
                for p in sorted((ROOT / "src" / folder).glob("*.cpp"))]
     subprocess.run([*launcher, compiler, "-std=c++17", "-O2", "-Wall", "-Wextra",
                     "tests/desktop.cpp", "tests/traffic.cpp", "tests/runway.cpp", "tests/wave.cpp", "tests/radio.cpp",
-                    "tests/rush.cpp", "tests/separation.cpp", *sources, "-o", target], cwd=ROOT, check=True)
+                    "tests/rush.cpp", "tests/separation.cpp", "tests/shift.cpp",
+                    "tests/shift_track.cpp", "tests/shift_labels.cpp", *sources, "-o", target], cwd=ROOT, check=True)
     return launcher + [target]
 
 
@@ -44,7 +45,7 @@ def render(proc, ms, selected, tap=(-1, -1)):
 def interactive(proc, ms, selected):
     import tkinter as tk
     root = tk.Tk()
-    root.title("Port Alder | Loop 5")
+    root.title("Port Alder | Loop 6")
     display = tk.Label(root, bd=0, highlightthickness=0)
     display.pack()
     start = time.monotonic()
@@ -91,7 +92,9 @@ def main():
     parser.add_argument("--snapshot", type=Path, help="Write a PNG instead of opening a window")
     parser.add_argument("--radio-demo", type=Path, help="Export a WAV sample of the three pilots")
     parser.add_argument("--ms", type=int, default=0)
-    parser.add_argument("--close-pair", action="store_true", help="Start two aircraft 20 pixels apart")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--close-pair", action="store_true", help="Start two aircraft 20 pixels apart")
+    mode.add_argument("--shift", action="store_true", help="Start the scored three-minute shift")
     parser.add_argument("--flight", choices=FLIGHTS, default="none")
     args = parser.parse_args()
     if args.ms < 0:
@@ -109,6 +112,8 @@ def main():
         return
     if args.close_pair:
         exe.append("--close-pair")
+    if args.shift:
+        exe.append("--shift")
     with subprocess.Popen(exe, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
         if args.snapshot:
             from PIL import Image

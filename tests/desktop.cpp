@@ -40,6 +40,9 @@ void testWave();
 void testRadio();
 void testRush();
 void testSeparation();
+void testShift();
+void testShiftTrack();
+void testShiftLabels();
 
 Action tap(Controls& ui,int x,int y=246) {
     const uint32_t now=ui.traffic.ms;
@@ -213,7 +216,7 @@ void testAlerts() {
         ui.com.render(block);
         for (auto frame:block) assert(!frame.left && !frame.right);
     };
-    drill(70,Drill::Crossing);
+    drill(170,Drill::Crossing);
     const Conflict& risk=ui.conflict;
     assert(risk.kind==Risk::Traffic && !risk.urgent() && risk.seconds()==22);
     ui.advance(11449);
@@ -228,13 +231,13 @@ void testAlerts() {
     assert(ui.dragging && risk.active());
     assert(ui.sample(false,0,0,11500)==Action::Issued);
     assert(!risk.active() && a.targetHeading==180 && strcmp(ui.com.callsign(),"TOWER"));
-    drill(70,Drill::Crossing);
+    drill(170,Drill::Crossing);
     ui.advance(21450);
     assert(risk.kind==Risk::Traffic && !risk.etaMs && risk.urgent());
     ui.advance(8000);
     assert(!risk.active());
 
-    drill(205,Drill::Runway);
+    drill(270,Drill::Runway);
     assert(ui.selected==Departure && risk.kind==Risk::Departure && risk.seconds()==12);
     ui.advance(2000);
     assert(risk.urgent() && !strcmp(ui.com.caption(),"RWY CONFLICT"));
@@ -250,14 +253,14 @@ void testAlerts() {
     silent();
     // The first warning has finished when the pilot reports ready.
     // A new conflicting pair on the same runway should interrupt that call.
-    drill(205,Drill::Runway);
+    drill(270,Drill::Runway);
     ui.advance(2000);
     for (int i=0;i<220;++i) silent();
     ui.advance(5300);
     assert(!strcmp(ui.com.callsign(),"POE348"));
     assert(tap(ui,330)==Action::Cleared && !strcmp(ui.com.callsign(),"TOWER"));
     assert(risk.kind==Risk::Spacing);
-    drill(205,Drill::Runway);
+    drill(270,Drill::Runway);
     tap(ui,165);
     assert(!risk.active());
     ui.advance(30000);
@@ -291,6 +294,9 @@ void test(Screen screen) {
     testTraffic();
     testRunway();
     testSeparation();
+    testShift();
+    testShiftTrack();
+    testShiftLabels();
     testRush();
     testAlerts();
     testControls();
@@ -313,7 +319,11 @@ void test(Screen screen) {
         });
         reference.invalid=true;
         reference.paint(ui);
-        assert(panel==baseline);
+        if (panel!=baseline) {
+            const auto p=std::mismatch(panel.begin(),panel.end(),baseline.begin()).first-panel.begin();
+            fprintf(stderr,"Partial frame mismatch at %u ms, pixel %d,%d\n",unsigned(ui.elapsed()),int(p%Width),int(p/Width));
+            assert(false);
+        }
     };
     for (int sample=0;sample<480;++sample) {
         for (int i=0;i<FlightCount;++i) {
@@ -418,6 +428,88 @@ void test(Screen screen) {
     runFor(3000);
     touch(340,Action::Cleared);
     runFor(97000);
+    // Run a full shift through the shared touch handler. Use realistic
+    // off-second taps and check the display after every partial refresh.
+    ui.reset();
+    ui.com.muted=true;
+    tap(ui,425,14);
+    checkFrame(true,true);
+    touch(60,Action::Drill);
+    assert(ui.inShift() && ui.shift.focus==0 && ui.com.muted);
+    auto to=[&](uint32_t target) {
+        assert(ui.shift.ms<=target);
+        while (ui.shift.ms<target) {
+            const uint32_t before=ui.elapsed();
+            const bool bar=ui.advance(std::min(131u,target-before));
+            checkFrame(before/1000!=ui.elapsed()/1000,bar);
+        }
+    };
+    to(1750);
+    touch(310,Action::ShiftOrder);
+    assert(ui.shift.focus==1);
+    touch(430,Action::Changed);
+    assert(ui.shift.focus==-1);
+    touch(60,Action::Changed);
+    assert(ui.shift.focus==1);
+    to(12500);
+    touch(310,Action::ShiftOrder);
+    to(35000);
+    assert(ui.shift.focus==2);
+    touch(310,Action::ShiftOrder);
+    to(52500);
+    assert(ui.shift.warning.urgent() && ui.shift.focus==3);
+    touch(175,Action::ShiftOrder);
+    assert(!ui.shift.warning.active() && ui.shift.focus==4);
+    touch(310,Action::None);
+    to(75000);
+    touch(310,Action::ShiftOrder);
+    to(102000);
+    assert(ui.shift.focus==5);
+    touch(310,Action::ShiftOrder);
+    assert(ui.shift.focus==6);
+    touch(175,Action::None);
+    to(120000);
+    touch(175,Action::ShiftOrder);
+    to(164000);
+    assert(ui.shift.score()==700 && ui.shift.completed==7 && ui.shift.occupant()==-1);
+    to(180000);
+    assert(ui.shift.finished() && screen.reportVisible);
+    checkFrame(false,false);
+    touch(350,Action::Drill);
+    assert(ui.inShift() && ui.shift.ms==0 && !ui.shift.completed && !ui.shift.conflicts &&
+           ui.shift.focus==0 && !screen.reportVisible && ui.com.muted);
+    // A poorly timed POE348 launch can still be recovered before 3:00.
+    touch(310,Action::ShiftOrder);
+    to(7000);
+    touch(310,Action::ShiftOrder);
+    to(37000);
+    touch(310,Action::ShiftOrder);
+    to(53000);
+    touch(310,Action::ShiftOrder);
+    assert(ui.shift.warning.gapMs==11000 && ui.shift.focus==2);
+    to(55000);
+    touch(175,Action::ShiftOrder);
+    assert(ui.shift.warning.gapMs==14000);
+    touch(175,Action::ShiftOrder);
+    assert(!ui.shift.warning.active());
+    touch(310,Action::ShiftOrder);
+    to(78000);
+    touch(310,Action::ShiftOrder);
+    to(102000);
+    assert(ui.shift.warning.gapMs==7000 && ui.shift.focus==5);
+    touch(175,Action::ShiftOrder);
+    touch(310,Action::ShiftOrder);
+    to(115000);
+    touch(310,Action::ShiftOrder);
+    to(180000);
+    assert(ui.shift.score()==550 && ui.shift.completed==7 && ui.shift.conflicts==1);
+    touch(350,Action::Drill);
+    ui.advance(ShiftMs);
+    checkFrame(true,true);
+    assert(ui.shift.finished() && !ui.shift.score());
+    touch(110,Action::Drill);
+    assert(!ui.inShift() && !screen.reportVisible && ui.com.muted);
+    fprintf(stderr,"Passed shift timing, scoring, labels, routes, full touchscreen replay and report.\n");
     fprintf(stderr,"Passed separation, runway drill, muted alerts and full vs partial frames.\n");
     fprintf(stderr,"Passed WAV and radio tests, live heading readbacks, fuel, runway sequencing, hold, queues, audio, 15/30/60 FPS replay, forecasts, controls, close pair and 480 scene checks with partial redraw.\n");
 }
@@ -449,6 +541,7 @@ int main(int argc,char** argv) {
     }
     Controls ui;
     ui.reset(argc>1 && strcmp(argv[1],"--close-pair")==0);
+    if (argc>1 && strcmp(argv[1],"--shift")==0) ui.startDrill(Drill::Shift);
     unsigned ms,previous=0; int selected,x,y;
     std::vector<unsigned char> rgb8(Width*Height*3);
     while (scanf("%u%d%d%d",&ms,&selected,&x,&y)==4) {
@@ -462,7 +555,7 @@ int main(int argc,char** argv) {
         previous=ms;
         if (selected>=FlightCount) screen.testPattern(selected-FlightCount,165888,7602176);
         else {
-            ui.selected=selected;
+            if (!ui.inShift()) ui.selected=selected;
             ui.sample(x>=0,x,y,ms);
             selected=ui.selected;
             screen.paint(ui);

@@ -2,7 +2,7 @@
 
 Build an original touchscreen game about managing arrivals and departures on a shared runway. Bring the pressure of a busy shift to life with a modern, full-colour air traffic display, responsive controls and pilots who talk back through the connected speaker.
 
-**Loops 1–5 are complete on the JC4827W543.** Try the [conflict drills](README.md#try-the-conflict-drills) to redirect converging aircraft or protect a low-fuel arrival. Loop 6 adds the first scored three-minute shift.
+**Loop 6 is installed on the JC4827W543 and awaits a hands-on playtest.** Try the [three-minute shift](README.md#play-a-three-minute-shift) from **Drills → Play shift**. Loops 1–5 have passed their board checks.
 
 ## Design direction
 
@@ -141,10 +141,21 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 
 ### Loop 6 — First playable shift
 
-- [ ] Implement the three-minute scenario below and score completed flights, delays and conflicts.
-- [ ] Show an end-of-shift summary with the most consequential decision and a one-tap replay. Playtest the difficulty and tune the timings.
+- [x] Implement the three-minute scenario below and score completed flights, delays and conflicts.
+- [x] Show an end-of-shift summary with the most consequential decision and a one-tap replay.
+- [ ] Playtest the difficulty with Charles on the board. Check the pacing, warning clarity and report, then tune the timings if needed.
 
 **Done when** the reference replay passes and a new player can understand a mistake and try another strategy.
+
+#### Loop 6 results from 19 December 2026
+
+- [x] **Drills → Play shift** starts [a seven-flight challenge](README.md#play-a-three-minute-shift) on runway 07. Pilot calls, aircraft motion, clearance buttons, runway occupancy and scoring share one three-minute clock. A flight becomes complete on leaving the runway.
+- [x] The first desktop playthrough allowed every order by 1:40. To keep the workload spread out, UAL385 now requests landing clearance with its low-fuel call at 1:15. Queue opens 30 seconds before each planned departure. A booked flight checks the runway again before launching.
+- [x] Completed flights earn 100 points each. Delay costs one point per second, rounded up, with five seconds of grace for departures. A forced go-around or missed clearance costs 50 points. Warnings alone carry no penalty. The report highlights the costliest decision and offers **Replay** and **Practice**.
+- [x] At 15, 30 and 60 FPS, both direct and queued departure replays matched all seven reference runway times, scored 700 and cleared runway 07 at 2:44 with zero conflicts. An early POE348 launch forced JBU624 to circle and left an 11-second gap. The recovery replay completed all seven flights by 2:51 with 100 seconds of delay and one conflict, scoring 550.
+- [x] Desktop tests covered all seven aircraft on screen, the exact cutoff for protecting the low-fuel arrival, a cancelled booking, unattended shifts, 256 randomized runs and repeated touch replays through the report. Partial updates matched full frames after fixing off-second runway countdowns. AddressSanitizer and UndefinedBehaviorSanitizer passed.
+- [x] Arduino Maker Workshop compiled and uploaded `atc-jc4827w543` to COM8. The upload hash matched. Flash usage was 1,028,840 bytes (78% of the application partition). Static RAM usage was 55,152 bytes (16%).
+- [x] A 25-second COM8 capture confirmed Loop 6, the NV3041A display, GT911 touch controller and all 67 embedded audio clips. In practice mode the radar ran at 30.0–30.1 FPS, with 285,400 bytes of free heap and 7,862,396 bytes of free PSRAM. Shift performance and replay on the physical screen are pending.
 
 ### Loop 7 — Weather, emergencies and advanced graphics
 

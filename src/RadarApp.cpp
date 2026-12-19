@@ -17,7 +17,7 @@ Color* allocateFrame() {
 void RadarApp::begin() {
     const uint32_t waiting=millis();
     while (!Serial && millis()-waiting<900) delay(10);
-    Serial.println("\n[atc] Port Alder / Loop 5 / atc-jc4827w543");
+    Serial.println("\n[atc] Port Alder / Loop 6 / atc-jc4827w543");
     if (!board::begin(ui_.com)) return;
 #if ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
     // A closed serial capture must never stall the display on USB backpressure.
@@ -35,11 +35,11 @@ void RadarApp::begin() {
     nextFrameUs_=micros()+FrameUs;
     ready_=true;
     board::acknowledge(); // One ready chime lets us check sound without a touch.
-    Serial.println("[atc] Tower online. Tap Drills to start a crossing or runway exercise.");
+    Serial.println("[atc] Tower online. Tap Drills > Play shift for three minutes on runway 07.");
 }
 
 void RadarApp::refresh(bool controls, bool hintOnly) {
-    const uint32_t start=micros(), elapsed=ui_.traffic.ms;
+    const uint32_t start=micros(), elapsed=ui_.elapsed();
     screen_.paint(ui_,elapsed/1000!=drawnMs_/1000,controls,hintOnly);
     screen_.changed.visit([&](Box b) {
         board::presentTileRun(screen_.frame,b.x,b.y,b.w,b.h);
@@ -97,12 +97,20 @@ void RadarApp::logStats(uint32_t now) {
             (unsigned long)drawnMs_,f?f->callsign:"none",f?f->heading():0,f?f->altitudeFt:0,f?f->speedKt:0,
             1000.0f*frames_/interval,0.001f*totalFrameUs_/frames_,0.001f*maxFrameUs_,
             (unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram());
-        const Flight& a=ui_.traffic.flights[Arrival];
-        const Flight& d=ui_.traffic.flights[Departure];
-        const int busy=ui_.traffic.occupant();
-        Serial.printf("[rwy] 07 %s | %s %s %ds | %s %s %ds\n",
-            busy<0?"OPEN":ui_.traffic.flights[busy].callsign,
-            a.callsign,a.phase(),a.secondsLeft(),d.callsign,d.phase(),d.secondsLeft());
+        if (ui_.inShift()) {
+            const auto& s=ui_.shift;
+            const int busy=s.occupant();
+            Serial.printf("[shift] %s 07=%s focus=%s completed=%d/7 delay=%ds conflicts=%d score=%d\n",
+                s.finished()?"report":"live",busy<0?"open":Schedule[busy].code,
+                s.focus<0?"none":Schedule[s.focus].code,s.completed,s.delaySeconds,s.conflicts,s.score());
+        } else {
+            const Flight& a=ui_.traffic.flights[Arrival];
+            const Flight& d=ui_.traffic.flights[Departure];
+            const int busy=ui_.traffic.occupant();
+            Serial.printf("[rwy] 07 %s | %s %s %ds | %s %s %ds\n",
+                busy<0?"OPEN":ui_.traffic.flights[busy].callsign,
+                a.callsign,a.phase(),a.secondsLeft(),d.callsign,d.phase(),d.secondsLeft());
+        }
     }
     statsMs_=now;
     frames_=totalFrameUs_=maxFrameUs_=0;
@@ -124,7 +132,7 @@ void RadarApp::update() {
         if (pressed) testTap(x,y);
     } else {
         if (pressed) {
-            armingTest_=x<135 && y<MapTop;
+            armingTest_=x<135 && y<MapTop && !(ui_.inShift() && ui_.shift.finished());
             pressedMs_=now;
         }
         if (!down || x>=135 || y>=MapTop) armingTest_=false;
@@ -145,7 +153,8 @@ void RadarApp::update() {
             const bool barChanged=ui_.advance(now-lastMs_);
             lastMs_=now;
             Action action=ignoreContact_?Action::None:ui_.sample(down,x,y,now);
-            if (action==Action::Selected || action==Action::Issued || action==Action::Cleared)
+            if (action==Action::Selected || action==Action::Issued || action==Action::Cleared ||
+                action==Action::ShiftOrder)
                 board::acknowledge();
             if (int32_t(detected-nextFrameUs_)>=0 || action!=Action::None || barChanged) {
                 if (int32_t(detected-nextFrameUs_)>=0) nextFrameUs_+=FrameUs;
@@ -158,8 +167,15 @@ void RadarApp::update() {
             }
             if (action==Action::Drill) {
                 closePair_=false;
-                Serial.printf("[drill] %s muted=%d\n",ui_.traffic.rush?"Runway":
+                Serial.printf("[drill] %s muted=%d\n",ui_.inShift()?"Shift":ui_.traffic.rush?"Runway":
                     ui_.drill==Drill::Crossing?"Crossing":"Practice",int(ui_.com.muted));
+            }
+            if (action==Action::ShiftOrder) {
+                const char* name=ui_.lastOrder==Order::Takeoff?"Take off":ui_.lastOrder==Order::Queue?"Queue":
+                                 ui_.lastOrder==Order::Land?"Land":"Hold";
+                Serial.printf("[shift] t=%lu %s %s conflicts=%d update=%lu us\n",
+                    (unsigned long)ui_.shift.ms,Schedule[ui_.ordered].code,name,ui_.shift.conflicts,
+                    (unsigned long)(micros()-detected));
             }
             const Conflict& c=ui_.conflict;
             if (c.kind!=before.kind || c.urgent()!=before.urgent() || c.first!=before.first ||

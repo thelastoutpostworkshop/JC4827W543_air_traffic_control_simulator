@@ -1,5 +1,7 @@
 #include "Controls.h"
 #include "../graphics/Labels.h"
+#include "../graphics/ShiftLabels.h"
+#include "../graphics/ShiftReport.h"
 #include <algorithm>
 #include <cmath>
 
@@ -23,6 +25,11 @@ void Controls::reset(bool closePair) {
 void Controls::startDrill(Drill mode) {
     reset();
     drill=mode;
+    if (mode==Drill::Shift) {
+        shift.start(com);
+        layout();
+        return;
+    }
     if (mode==Drill::Crossing) traffic.startCrossing();
     if (mode==Drill::Runway) {
         traffic.startRush();
@@ -52,6 +59,10 @@ void Controls::scan(bool force) {
 }
 
 void Controls::layout() {
+    if (inShift()) {
+        layoutShift(shift,poses,shiftLabels);
+        return;
+    }
     // Retain the actual boxes on screen for the next touch event.
     const bool showPath=selected>=0 && (traffic.flights[selected].airborne() ||
         traffic.flights[selected].stage==Stage::Takeoff || traffic.flights[selected].stage==Stage::Landing);
@@ -68,6 +79,13 @@ void Controls::cancel() {
 }
 
 bool Controls::advance(uint32_t deltaMs) {
+    if (inShift()) {
+        const uint32_t before=shift.revision;
+        shift.advance(deltaMs,com);
+        runwayChanged=before!=shift.revision;
+        if (shift.finished()) speakerTap=drillsTap=radioPanel=drillPanel=false;
+        return runwayChanged;
+    }
     const Flight* f=selected>=0 ? &traffic.flights[selected] : nullptr;
     const int oldHeading=f ? f->heading() : 0;
     const bool returning=f && f->returning;
@@ -188,8 +206,51 @@ Action Controls::adjust(int direction) {
     return before==draft ? Action::None : Action::Changed;
 }
 
+Action Controls::shiftPress(int x,int y) {
+    if (y<MapBottom) {
+        for (int i=0;i<ShiftCount;++i) {
+            if (!shift.flights[i].visible()) continue;
+            const Point p=poses[i].pos;
+            const float dx=x-p.x,dy=y-p.y;
+            if (shiftLabels[i].contains(x,y) || dx*dx+dy*dy<=18*18) {
+                shift.focus=i;
+                return Action::Changed;
+            }
+        }
+        shift.focus=shift.next(-1);
+        return Action::Changed;
+    }
+    const int id=shift.focus;
+    if (id<0) {
+        const int flight=shift.strip(x/160);
+        if (flight<0 || !shift.flights[flight].visible()) return Action::None;
+        shift.focus=flight;
+        return Action::Changed;
+    }
+    if (CycleButton.contains(x,y)) {
+        shift.focus=shift.next(id);
+        if (shift.focus==id) shift.focus=-1;
+        return Action::Changed;
+    }
+    if (!PlanButton.contains(x,y) && !NowButton.contains(x,y)) return Action::None;
+    const bool plan=PlanButton.contains(x,y);
+    const Order order=Schedule[id].departure?(plan?Order::Queue:Order::Takeoff):
+                                             (plan?Order::Hold:Order::Land);
+    if (!shift.issue(id,order,com)) return Action::None;
+    ordered=id;
+    lastOrder=order;
+    runwayChanged=true;
+    return Action::ShiftOrder;
+}
+
 Action Controls::press(int x,int y,uint32_t now) {
     if (x<0 || x>=Width || y<0 || y>=Height) return Action::None;
+    if (inShift() && shift.finished()) {
+        if (!ReplayShift.contains(x,y) && !ExitShift.contains(x,y)) return Action::None;
+        startDrill(ReplayShift.contains(x,y)?Drill::Shift:Drill::Practice);
+        held=true;
+        return Action::Drill;
+    }
     if (y<MapTop) {
         speakerTap=x<135;
         drillsTap=x>=DrillsX;
@@ -197,7 +258,8 @@ Action Controls::press(int x,int y,uint32_t now) {
     }
     if (drillPanel) {
         drillPanel=false;
-        if (CrossingButton.contains(x,y)) startDrill(Drill::Crossing);
+        if (ShiftButton.contains(x,y)) startDrill(Drill::Shift);
+        else if (CrossingButton.contains(x,y)) startDrill(Drill::Crossing);
         else if (RunwayButton.contains(x,y)) startDrill(Drill::Runway);
         else if (PracticeButton.contains(x,y)) startDrill(Drill::Practice);
         else return Action::Changed;
@@ -213,6 +275,7 @@ Action Controls::press(int x,int y,uint32_t now) {
         ++com.revision;
         return Action::Changed;
     }
+    if (inShift()) return shiftPress(x,y);
     if (count) {
         for (int i=0;i<count;++i)
             if (choiceBox(i).contains(x,y)) return select(options[i]);

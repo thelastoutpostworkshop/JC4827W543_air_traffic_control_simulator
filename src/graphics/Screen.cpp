@@ -1,5 +1,7 @@
 #include "Screen.h"
 #include "Map.h"
+#include "ShiftView.h"
+#include "ShiftReport.h"
 #include <cstdio>
 #include <cmath>
 #include <cstring>
@@ -30,14 +32,16 @@ void speaker(Canvas& g,int x,int y,bool muted,Color bg) {
     }
 }
 
-void warning(Canvas& g,int x,int y,Color tint=amber) {
+} // namespace
+
+void warning(Canvas& g,int x,int y,Color tint) {
     const Point triangle[]={{float(x),y-6.f},{x+6.5f,y+5.f},{x-6.5f,y+5.f}};
     g.polygon(triangle,3,tint);
     g.line(x,y-2,x,y+1,panel,1.5f);
     g.dot(x,y+3,0.9f,panel);
 }
 
-void header(Canvas& g,const Controls& ui) {
+static void header(Canvas& g,const Controls& ui) {
     const Traffic& scene=ui.traffic;
     g.rect({0,0,Width,MapTop},panel);
     g.rect({0,MapTop-1,Width,1},edge);
@@ -49,6 +53,10 @@ void header(Canvas& g,const Controls& ui) {
         g.text(34,20,"Port Alder",Font::Title,white);
     }
     for (int x : {135,DrillsX}) g.rect({x,7,1,16},edge);
+    if (ui.inShift()) {
+        shiftHeader(g,ui.shift);
+        return;
+    }
     const Flight& a=scene.flights[Arrival];
     const Flight& other=scene.flights[Overflight];
     char line[40];
@@ -128,6 +136,7 @@ void jet(Canvas& g,Point pos,float angle,float scale,Color color) {
     }
 }
 
+namespace {
 void stripIcon(Canvas& g, int x, int id) {
     constexpr float angles[]={0.39f,-0.42f,0};
     jet(g,{float(x),244.f},angles[id],0.88f,colors[id]);
@@ -268,14 +277,19 @@ void bar(Canvas& g,const Controls& ui) {
     }
     if (ui.drillPanel) {
         auto start=[&](Box b,const char* title,const char* detail) {
-            g.roundRect({b.x+3,b.y+5,b.w-6,42},7,button);
+            g.roundRect({b.x+3,b.y+5,b.w-6,42},7,b.x==0?enabled:button);
             centered(g,b,243,title,Font::Bold,white);
-            centered(g,b,259,detail,Font::Small,cyan);
+            centered(g,b,259,detail,Font::Small,b.x==0?white:cyan);
         };
-        start(CrossingButton,"Crossing","Separate flights");
-        start(RunwayButton,"Runway","Start at 0:50");
-        start(PracticeButton,"Practice","Normal traffic");
+        start(ShiftButton,ui.inShift()?"Restart":"Play shift","3 min / 7 flights");
+        start(CrossingButton,"Crossing","Separation");
+        start(RunwayButton,"Runway","Start 0:50");
+        start(PracticeButton,"Practice","Free play");
         closeIcon(g);
+        return;
+    }
+    if (ui.inShift()) {
+        shiftBar(g,ui.shift);
         return;
     }
     if (ui.showSpacing()) {
@@ -450,6 +464,21 @@ void Screen::begin() {
 }
 
 void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
+    if (ui.inShift() && ui.shift.finished()) {
+        changed=Damage{};
+        if (reportVisible && !invalid) return;
+        const Shift& s=ui.shift;
+        Canvas full(frame);
+        drawReport(full,{s.score(),s.completed,s.delaySeconds,s.conflicts,s.headline(),s.advice()});
+        changed.mark(0,0,Width,Height);
+        reportVisible=true;
+        invalid=false;
+        return;
+    }
+    if (reportVisible) {
+        reportVisible=false;
+        invalid=true;
+    }
     ui.layout();
     // Restore only the old symbols. Tiles at the edges share rows with the
     // status and command bars, so clip the restore to the map.
@@ -469,23 +498,28 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
     Canvas g(frame,&previous);
     g.clip(MapTop,MapBottom);
     const int selected=ui.selected;
-    const int occupied=ui.traffic.occupant();
-    if (occupied>=0 || ui.traffic.flights[Arrival].stage==Stage::Final ||
+    const int occupied=ui.inShift()?ui.shift.occupant():ui.traffic.occupant();
+    if (ui.inShift() || occupied>=0 || ui.traffic.flights[Arrival].stage==Stage::Final ||
         ui.traffic.flights[Overflight].stage==Stage::Final) {
         Color edgeLights=occupied>=0?amber:cyan;
-        if (ui.conflict.kind==Risk::Departure || ui.conflict.kind==Risk::Spacing)
-            edgeLights=ui.conflict.urgent()?red:amber;
+        const auto& hazard=ui.inShift()?ui.shift.warning:ui.conflict;
+        if (hazard.kind==Risk::Departure || hazard.kind==Risk::Spacing)
+            edgeLights=hazard.urgent()?red:amber;
         for (int s : {-1,1}) {
             for (int i=0;i<=10;++i) {
                 g.dot(188+10.8f*i+s*2.7f,145-4.8f*i+s*6.f,1.5f,edgeLights);
             }
         }
     }
-    if (selected>=0) route(g,ui);
-    if (ui.conflict.active()) drawConflict(g,ui);
-    for (int i=0;i<FlightCount;++i)
-        if (i!=selected) aircraft(g,ui,i,false);
-    if (selected>=0) aircraft(g,ui,selected,true);
+    if (ui.inShift()) {
+        shiftMap(g,ui);
+    } else {
+        if (selected>=0) route(g,ui);
+        if (ui.conflict.active()) drawConflict(g,ui);
+        for (int i=0;i<FlightCount;++i)
+            if (i!=selected) aircraft(g,ui,i,false);
+        if (selected>=0) aircraft(g,ui,selected,true);
+    }
     for (int i=0;i<Damage::bands;++i) changed.bits[i]|=previous.bits[i];
     Canvas chrome(frame);
     const bool radioChanged=radioRevision!=ui.com.revision;
@@ -499,7 +533,7 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
         changed.mark(0,MapBottom,hintOnly && !ui.runwayChanged && !ui.radioPanel?ValuesX:Width,Height);
     }
     // A single tile row keeps progress smooth between countdown updates.
-    if (!ui.radioPanel && !ui.drillPanel && !ui.showSpacing() &&
+    if (!ui.inShift() && !ui.radioPanel && !ui.drillPanel && !ui.showSpacing() &&
         selected>=0 && ui.traffic.flights[selected].remainingMs) {
         const auto& f=ui.traffic.flights[selected];
         const Color tint=ui.traffic.occupant()==selected?amber:cyan;
