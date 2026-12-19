@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cstdlib>
 #include <cstring>
+#include <vector>
 
 namespace {
 using namespace radio;
@@ -51,6 +52,41 @@ int finish(Radio& r) {
     assert(r.revision!=revision && peak<32767);
     assert(r.muted ? peak==0 : peak>0);
     return peak;
+}
+
+void testSquelch() {
+    constexpr int ms=cue::sampleRate/1000;
+    const auto frames=[](Clip clip) {
+        const auto& w=waves[int(clip)];
+        return int(w.frames)*(cue::sampleRate/w.rate);
+    };
+    const int close=55*ms+frames(Clip::ACA452)+22*ms+frames(Clip::Inbound);
+    Radio r;
+    for (int volume=1;volume<=5;++volume) {
+        r.volume=volume;
+        r.say("ACA452",Call::Inbound);
+        std::vector<int> pcm;
+        while (r.active()) {
+            cue::Block block;
+            r.render(block);
+            for (const auto& frame:block) pcm.push_back(frame.left);
+        }
+        assert(int(pcm.size())>=close+95*ms);
+        auto check=[&](int start,int length) {
+            assert(!pcm[start] && !pcm[start+length-1]);
+            int peak=0;
+            for (int i=1;i<length;++i) {
+                const int value=pcm[start+i];
+                // Both edges ease through silence, even at maximum volume.
+                if (i<ms || i>=length-ms) assert(std::abs(value)<50);
+                assert(std::abs(value-pcm[start+i-1])<1600);
+                peak=std::max(peak,std::abs(value));
+            }
+            assert(peak>100 && peak<3600);
+        };
+        check(0,55*ms);
+        check(close,95*ms);
+    }
 }
 
 void testMayday() {
@@ -165,6 +201,7 @@ void testRadio() {
     using namespace radio;
     const int valid=loadEmbedded();
     assert(valid==ClipCount);
+    testSquelch();
     testAlerts();
     testMayday();
     checkWords("AFR831",Call::Mayday,0,{Clip::Mayday,Clip::AFR831,Clip::PriorityRequest});

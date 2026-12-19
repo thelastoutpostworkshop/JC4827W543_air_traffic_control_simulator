@@ -42,6 +42,7 @@ private:
     Clip words_[6]{};
     int count_=0,index_=0;
     uint32_t position_=0,random_=12345;
+    float rumble_=0,band_=0,hiss_=0;
     enum class Part { Open, Word, Gap, Close, Tail };
     Part part_=Part::Open;
     void start(Message m);

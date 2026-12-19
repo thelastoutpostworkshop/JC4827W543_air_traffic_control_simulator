@@ -215,16 +215,28 @@ int Radio::sample() {
         if (position_>=ms*150) finish();
         return 0;
     }
-    // Two short bursts of decaying noise simulate radio squelch.
+    // Model the brief hiss of the receiver opening and closing. Filter
+    // fresh noise at the output rate to avoid sharp sample-and-hold edges.
     const bool opening=part_==Part::Open;
     const uint32_t duration=ms*(opening?55:95);
+    if (!t) rumble_=band_=hiss_=0;
+    random_=1664525u*random_+1013904223u;
+    const float noise=int(random_>>16)-32768;
+    // Remove the low end, then roll off treble in two stages.
+    rumble_+=(noise-rumble_)*0.09f;
+    band_+=(noise-rumble_-band_)*0.34f;
+    hiss_+=(band_-hiss_)*0.28f;
+
+    // Both endpoints and their slopes meet silence. Let the squelch
+    // linger a little longer on release without delaying the next call.
+    const uint32_t attack=ms*(opening?12:16);
+    const float u=t<attack ? float(t)/attack : float(duration-1-t)/(duration-1-attack);
+    const float envelope=u*u*(3-2*u);
     if (position_>=duration) {
         part_=opening ? Part::Word : Part::Tail;
         position_=0;
     }
-    if (t%6==0) random_=1664525u*random_+1013904223u;
-    const int noise=int(random_>>16)-32768;
-    return noise*int(duration-t)/(int(duration)*(t<ms*4?4:10));
+    return int(hiss_*envelope*(opening?0.18f:0.23f));
 }
 
 void Radio::render(cue::Block& out) {

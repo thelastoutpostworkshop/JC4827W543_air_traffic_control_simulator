@@ -143,7 +143,7 @@ Both the runway drill and the scored shift permit the early launch. Practice kee
 
 ## Listen to the pilots
 
-Three synthetic voices cover arrivals, departures and overflights. Each pilot uses the same voice for their callsign, clearance and numbers. A short radio click opens and closes each transmission. The speaker area at the top left shows the transmitting callsign and a caption. The rest of the radar stays live.
+Three synthetic voices cover arrivals, departures and overflights. Each pilot uses the same voice for their callsign, clearance and numbers. A soft burst of radio hiss fades in and out at each end of a transmission. The mixer adds this effect to both voice packs. The speaker area at the top left shows the transmitting callsign and a caption. The rest of the radar stays live.
 
 1. Listen for ACA452's landing request, WJA217's departure request and AFR831's first contact. These calls are spaced out over the first 16 seconds.
 2. While one pilot is talking, drag a different aircraft to a new heading. Release, then select another flight. The first pilot finishes and the readback identifies the flight you commanded. The current selection can change independently.

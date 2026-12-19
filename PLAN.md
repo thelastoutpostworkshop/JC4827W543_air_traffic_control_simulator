@@ -107,7 +107,7 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 ### Loop 4 — Pilot communications
 
 - [x] Queue short embedded WAV clips for pilot requests and readbacks without blocking input or simulation. Include a low-fuel call, volume and mute controls.
-- [x] Add callsign fragments, different voices and radio clicks. Keep larger voice packs on optional microSD storage.
+- [x] Add callsign fragments, different voices and radio squelch. Keep larger voice packs on optional microSD storage.
 
 **Done when** the player can change a heading during a radio call and the spoken response matches the selected flight.
 
@@ -233,6 +233,13 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 
 - **YouTube challenges.** A short code could select an airport, time of day and a deterministic timetable. Include the timetable version so viewers play the same traffic after a firmware update. A host could post one code each day without requiring the board to have Wi-Fi or a clock. Before sharing, run the desktop checks for feasible runway slots, the fuel deadline and a 700-point route.
 - **Airport editor.** A desktop preview could first let creators draw a coastline, terminal, roads and night lights around the existing runway. Moving the runway would also require updating approaches, aircraft tracks, conflict markers and pilot readbacks. A future on-board importer could load a validated airport from microSD. Both options remain design proposals.
+
+#### Radio follow-up from 19 December 2026
+
+- [x] Replace the abrupt noise at microphone keying and release with filtered receiver hiss. Fade both edges to silence. Retain the original 55 ms opening and 95 ms closing times for both voice packs.
+- [x] The desktop comparison of the ACA452 and WJA217 requests found identical speech samples and timing. The largest sample steps in the four noise bursts fell by 91–93%. Boundary tests passed at all five volume settings, along with the full desktop suite and both sanitizers.
+- [x] Arduino Maker Workshop built and uploaded `atc-jc4827w543` to COM8. The flash hash matched. The build used 1,103,980 bytes of flash (84% of the application partition) and 67,832 bytes of static RAM (20%).
+- [x] Charles confirmed that the microphone transitions sound natural through the board speaker. COM8 logged ACA452, WJA217 and AFR831 in Practice at volume 3, with 29.7–30.0 FPS and all 70 embedded clips available. The saved 300-point best and one star survived the upload.
 
 ## First shift test case
 
