@@ -23,10 +23,10 @@ def build():
         compiler, target = "g++", "out/radar"
     else:
         raise SystemExit("Install a C++17 compiler (g++ or clang++) to build the preview.")
-    sources = [p.relative_to(ROOT).as_posix() for folder in ("graphics", "simulation")
+    sources = [p.relative_to(ROOT).as_posix() for folder in ("graphics", "simulation", "input")
                for p in sorted((ROOT / "src" / folder).glob("*.cpp"))]
     subprocess.run([*launcher, compiler, "-std=c++17", "-O2", "-Wall", "-Wextra",
-                    "tests/desktop.cpp", *sources, "-o", target], cwd=ROOT, check=True)
+                    "tests/desktop.cpp", "tests/traffic.cpp", *sources, "-o", target], cwd=ROOT, check=True)
     return launcher + [target]
 
 
@@ -43,27 +43,42 @@ def render(proc, ms, selected, tap=(-1, -1)):
 def interactive(proc, ms, selected):
     import tkinter as tk
     root = tk.Tk()
-    root.title("Port Alder | Loop 1")
+    root.title("Port Alder | Loop 2")
     display = tk.Label(root, bd=0, highlightthickness=0)
     display.pack()
     start = time.monotonic()
-    tap = (-1, -1)
+    contact = (-1, -1)
 
-    def click(event):
-        nonlocal tap
-        tap = (event.x, event.y)
+    def move(event):
+        nonlocal contact
+        contact = (max(0, min(event.x, 479)), max(0, min(event.y, 271)))
 
-    def redraw():
-        nonlocal selected, tap
+    def press(event):
+        move(event)
+        paint()
+
+    def release(event):
+        nonlocal contact
+        move(event)
+        paint()
+        contact = (-1, -1)
+        paint()
+
+    def paint():
+        nonlocal selected
         now = ms + int((time.monotonic()-start)*1000)
-        selected, data = render(proc, now, selected, tap)
-        tap = (-1, -1)
+        selected, data = render(proc, now, selected, contact)
         image = tk.PhotoImage(data=b"P6\n480 272\n255\n"+data, format="PPM")
         display.configure(image=image)
         display.image = image
+
+    def redraw():
+        paint()
         root.after(33, redraw)
 
-    display.bind("<Button-1>", click)
+    display.bind("<ButtonPress-1>", press)
+    display.bind("<B1-Motion>", move)
+    display.bind("<ButtonRelease-1>", release)
     root.resizable(False, False)
     redraw()
     root.mainloop()
@@ -73,13 +88,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--test", action="store_true", help="Run the scene checks and exit")
     parser.add_argument("--snapshot", type=Path, help="Write a PNG instead of opening a window")
-    parser.add_argument("--ms", type=int, default=11000)
+    parser.add_argument("--ms", type=int, default=0)
+    parser.add_argument("--close-pair", action="store_true", help="Start two aircraft 20 pixels apart")
     parser.add_argument("--flight", choices=FLIGHTS, default="none")
     args = parser.parse_args()
+    if args.ms < 0:
+        parser.error("--ms must be non-negative")
     exe = build()
     if args.test:
         subprocess.run([*exe, "--test"], cwd=ROOT, check=True)
         return
+    if args.close_pair:
+        exe.append("--close-pair")
     with subprocess.Popen(exe, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
         if args.snapshot:
             from PIL import Image

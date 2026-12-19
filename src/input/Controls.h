@@ -1,0 +1,44 @@
+#pragma once
+#include "../simulation/Traffic.h"
+
+namespace atc {
+enum class Field { None, Heading, Altitude, Speed };
+enum class Action { None, Changed, Choose, Selected, Issued };
+
+constexpr int CloseX=426, ValuesX=126, ValueWidth=100;
+constexpr Box Less{112,MapBottom,60,52}, More{270,MapBottom,60,52},
+              Apply{336,MapBottom,90,52};
+
+// Shared by the touchscreen and desktop preview. Only an explicit Apply or
+// the end of a drag changes a clearance. The simulation keeps running.
+struct Controls {
+    Traffic traffic;
+    Box labels[FlightCount]{};
+    static constexpr int PathSize=32;
+    Point path[PathSize]{};
+    int selected=-1;
+    int options[FlightCount]{}, count=0;
+    Field edit=Field::None;
+    int draft=0;
+    bool dragging=false;
+
+    Controls();
+    void reset(bool closePair=false);
+    void layout();
+    bool advance(uint32_t deltaMs); // true if the command bar changed
+    Action sample(bool down,int x,int y,uint32_t now);
+    void cancel();
+    int routeHeading() const;
+    Box choiceBox(int index) const;
+
+private:
+    bool held=false, canDrag=false;
+    int originX=0,originY=0,repeat=0;
+    uint32_t repeatAt=0;
+
+    Action press(int x,int y,uint32_t now);
+    Action select(int id);
+    Action issue();
+    Action adjust(int direction);
+};
+} // namespace atc

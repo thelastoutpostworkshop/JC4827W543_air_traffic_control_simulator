@@ -21,7 +21,7 @@ void tower(Canvas& g,int x,int y) {
     g.rect({x-6,y+9,12,1},cyan);
 }
 
-void header(Canvas& g,const Scene& scene) {
+void header(Canvas& g,const Traffic& scene) {
     g.rect({0,0,Width,MapTop},panel);
     g.rect({0,MapTop-1,Width,1},edge);
     tower(g,19,14);
@@ -61,13 +61,67 @@ void stripIcon(Canvas& g, int x, int id) {
     if (id!=2) g.line(x-10,256,x+10,256,colors[id],1.7f);
 }
 
-void bar(Canvas& g,const Scene& scene,int selected) {
+constexpr Color button=rgb(0x15374e), enabled=rgb(0x066885);
+void centered(Canvas& g,Box box,int baseline,const char* text,Font font,Color color) {
+    g.text(box.x+(box.w-g.measure(text,font))/2,baseline,text,font,color);
+}
+
+void closeIcon(Canvas& g) {
+    g.rect({CloseX,231,1,31},edge);
+    g.line(447,240,460,253,white,2);
+    g.line(460,240,447,253,white,2);
+}
+
+void commandBar(Canvas& g,const Controls& ui) {
+    const Flight& f=ui.traffic.flights[ui.selected];
+    const bool hdg=ui.edit==Field::Heading || ui.dragging;
+    const bool altitude=ui.edit==Field::Altitude;
+    g.text(12,243,f.callsign,Font::Title,white);
+    g.text(12,260,hdg?"Heading":altitude?"Altitude / ft":"Speed / kt",Font::Body,soft);
+    char value[12];
+    snprintf(value,sizeof(value),hdg?"%03d":"%d",ui.draft);
+    if (ui.dragging) {
+        g.roundRect({117,225,76,42},7,rgb(0x124035));
+        centered(g,{117,225,76,42},252,value,Font::Title,green);
+        g.circle(177,240,2,green,1.3f);
+        g.text(213,243,"Release to turn",Font::Title,green);
+        g.text(213,260,"Drag back to cancel",Font::Body,soft);
+        return;
+    }
+    for (Box b : {Less,More,Apply})
+        g.roundRect({b.x+3,b.y+5,b.w-6,42},7,b.x==Apply.x ? enabled : button);
+    for (Box b : {Less,More}) {
+        const int x=b.x+b.w/2;
+        g.line(x-7,246,x+7,246,white,2);
+        if (b.x==More.x) g.line(x,239,x,253,white,2);
+    }
+    const Box middle{172,MapBottom,98,52};
+    centered(g,middle,242,"TARGET",Font::Small,soft);
+    centered(g,middle,261,value,Font::Title,cyan);
+    if (hdg) g.circle(243,250,2,cyan,1.3f);
+    centered(g,Apply,251,"Apply",Font::Bold,white);
+    closeIcon(g);
+}
+
+void bar(Canvas& g,const Controls& ui) {
     g.rect({0,MapBottom,Width,Height-MapBottom},panel);
     g.rect({0,MapBottom,Width,1},edge);
-    if (selected<0) {
+    if (ui.count) {
+        g.text(12,243,"Choose",Font::Bold,white);
+        g.text(12,260,"flight",Font::Body,soft);
+        for (int i=0;i<ui.count;++i) {
+            Box b=ui.choiceBox(i);
+            int id=ui.options[i];
+            g.roundRect({b.x+3,b.y+5,b.w-6,42},7,button);
+            centered(g,b,252,ui.traffic.flights[id].callsign,Font::Title,colors[id]);
+        }
+        closeIcon(g);
+        return;
+    }
+    if (ui.selected<0) {
         for (int i=0;i<FlightCount;++i) {
             int x=i*160;
-            auto& f=scene.flights[i];
+            const auto& f=ui.traffic.flights[i];
             if (i) g.rect({x,230,1,32},edge);
             stripIcon(g,x+23,i);
             g.text(x+43,243,f.callsign,Font::Title,white);
@@ -77,68 +131,91 @@ void bar(Canvas& g,const Scene& scene,int selected) {
         }
         return;
     }
-    const auto& f=scene.flights[selected];
-    g.rect({0,MapBottom,Width,2},cyan);
-    stripIcon(g,21,selected);
-    g.text(40,243,f.callsign,Font::Title,white);
-    g.text(40,260,f.phase,Font::Body,soft);
-    const char* captions[]={"HDG","ALT / FT","SPD / KT"};
-    const int columns[]={164,244,342};
-    int data[]={f.heading(),f.altitudeFt,f.speedKt};
-    for (int i=0;i<3;++i) {
-        char number[12];
-        snprintf(number,sizeof(number),i==0?"%03d":"%d",data[i]);
-        int x=columns[i];
-        g.text(x,240,captions[i],Font::Small,soft);
-        g.text(x,260,number,Font::Title,white);
-        if (i==0) g.circle(x+34,250,2,white,1.3f);
+    g.rect({0,MapBottom,Width,2},ui.dragging?green:cyan);
+    if (ui.edit!=Field::None || ui.dragging) {
+        commandBar(g,ui);
+        return;
     }
-    g.rect({426,231,1,31},edge);
-    g.line(447,240,460,253,white,2);
-    g.line(460,240,447,253,white,2);
+    const Flight& f=ui.traffic.flights[ui.selected];
+    closeIcon(g);
+    if (!f.airborne()) {
+        stripIcon(g,21,ui.selected);
+        g.text(40,243,f.callsign,Font::Title,white);
+        g.text(40,260,f.phase,Font::Body,soft);
+        g.text(183,243,"Awaiting takeoff clearance",Font::Bold,white);
+        g.text(183,260,"Runway 07   /   Ground   /   0 kt",Font::Body,soft);
+        return;
+    }
+    char number[20];
+    g.text(12,243,f.callsign,Font::Title,white);
+    snprintf(number,sizeof(number),"Turning %03d",f.heading());
+    const char* hint=f.returning?"Auto return":f.heading()!=f.targetHeading?number:"Drag to steer";
+    g.text(12,260,hint,Font::Body,soft);
+    const char* captions[]={"HDG","ALT / FT","SPD / KT"};
+    const int values[]={f.targetHeading,f.targetAltitude,f.targetSpeed};
+    for (int i=0;i<3;++i) {
+        int x=ValuesX+i*ValueWidth;
+        bool locked=i==0 && f.returning;
+        g.roundRect({x+3,225,ValueWidth-6,42},7,locked?panel:button);
+        g.text(x+13,241,captions[i],Font::Small,soft);
+        snprintf(number,sizeof(number),i==0?"%03d":"%d",values[i]);
+        g.text(x+13,261,number,Font::Title,locked?soft:white);
+        if (i==0) g.circle(x+49,250,2,locked?soft:white,1.3f);
+        if (!locked) {
+            g.line(x+81,242,x+85,246,cyan,1.5f);
+            g.line(x+81,250,x+85,246,cyan,1.5f);
+        }
+    }
 }
 
-void route(Canvas& g,const Scene& scene,int id) {
-    // Draw a broken route from the aircraft to its last waypoint, with an
-    // explicit extension along the runway for a pending departure.
-    Point start=scene.flights[id].pos;
-    float phase=(id==1)?0:scene.phase;
-    for (int i=1;i<=48;++i) {
-        float t=i/48.f;
-        Point p=trackPosition(id,phase+(1-phase)*t);
-        if (id==1 && i>6) p={188+float(i-6)*2.72f,145-float(i-6)*1.21f};
-        if ((i-1)%4<2) g.line(start.x,start.y,p.x,p.y,cyan,1.8f);
+void route(Canvas& g,const Controls& ui) {
+    const Flight& f=ui.traffic.flights[ui.selected];
+    Point start=f.pos;
+    if (!f.airborne()) {
+        // Planned taxi and departure path. WJA217 stays on the ground.
+        for (int i=0;i<2;++i) g.line(201-i*6,155-i*5,198-i*6,152-i*5,cyan,1.8f);
+        for (int i=0;i<12;++i) {
+            const float x=188+i*9.f, y=145-i*4.f;
+            g.line(x,y,x+4.5f,y-2,cyan,1.8f);
+        }
+        g.circle(296,97,4,cyan,1.6f);
+        return;
+    }
+    const bool preview=ui.dragging || ui.edit==Field::Heading;
+    const Color color=preview?green:cyan;
+    for (int i=0;i<Controls::PathSize;++i) {
+        Point p=ui.path[i];
+        if (i%4<2) g.line(start.x,start.y,p.x,p.y,color,preview?2.3f:1.8f);
         start=p;
     }
-    if (id==0) {
-        for (int n=0;n<5;++n) {
-            float x=155+n*7.f, y=160-n*3.12f;
-            g.line(x,y,x+3.5f,y-1.56f,cyan,1.8f);
-        }
-        start={190,144.4f};
+    g.circle(start.x,start.y,4,color,1.6f);
+    if (preview) {
+        // A straight bearing guide stays visible even when the projected
+        // turn is tight or the pilot will soon reach the sector boundary.
+        const float a=(ui.draft-90)*0.01745329252f;
+        const float c=cosf(a),s=sinf(a);
+        const Point tip{f.pos.x+49*c,f.pos.y+49*s};
+        g.line(f.pos.x+21*c,f.pos.y+21*s,tip.x,tip.y,green,1.3f);
+        for (int side : {-1,1})
+            g.line(tip.x,tip.y,tip.x-6*c+side*4*s,tip.y-6*s-side*4*c,green,2);
     }
-    g.circle(start.x,start.y,4,cyan,1.6f);
 }
 
-void aircraft(Canvas& g,const Scene& scene,int id,bool active) {
-    const auto& f=scene.flights[id];
+void aircraft(Canvas& g,const Controls& ui,int id,bool active) {
+    const auto& f=ui.traffic.flights[id];
     const Point p=f.pos;
     Color tint=active?cyan:colors[id];
-    if (id!=1) {
-        const float step=id==0?0.046f:0.027f;
-        for (int k=1;k<=5;++k) {
-            if (scene.phase-step*k<0) break;
-            Point prev=trackPosition(id,scene.phase-step*k);
-            g.dot(prev.x,prev.y,2.1f-0.24f*k,tint);
-        }
+    for (int k=0;k<f.trailCount;++k) {
+        Point prev=f.trail[k];
+        g.dot(prev.x,prev.y,1.9f-0.22f*k,tint);
     }
-    const Box b=f.label;
+    const Box b=ui.labels[id];
     float x=roundf(p.x),y=roundf(p.y);
     float dx=b.x+b.w*0.5f-x,dy=b.y+b.h*0.5f-y;
     float d=sqrtf(dx*dx+dy*dy);
     g.line(x+dx*13/d,y+dy*13/d,x+dx,y+dy,tint);
     if (active) {
-        int r=16+int(roundf(1.5f*sinf(scene.ms*0.006f)));
+        int r=16+int(roundf(1.5f*sinf(ui.traffic.ms*0.006f)));
         for (int a : {-1,1}) for (int side : {-1,1}) {
             g.line(x+a*r,y+side*r,x+a*(r-6),y+side*r,cyan,2);
             g.line(x+a*r,y+side*r,x+a*r,y+side*(r-6),cyan,2);
@@ -164,7 +241,8 @@ void Screen::begin() {
     invalid=true;
 }
 
-void Screen::paint(const Scene& scene, int selected, bool drawHeader, bool drawBar) {
+void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
+    ui.layout();
     // Restore only the old symbols. Tiles at the edges share rows with the
     // status and command bars, so clip the restore to the map.
     if (invalid) {
@@ -182,23 +260,24 @@ void Screen::paint(const Scene& scene, int selected, bool drawHeader, bool drawB
     previous=Damage{};
     Canvas g(frame,&previous);
     g.clip(MapTop,MapBottom);
-    if (selected>=0) route(g,scene,selected);
+    const int selected=ui.selected;
+    if (selected>=0) route(g,ui);
     for (int i=0;i<FlightCount;++i)
-        if (i!=selected) aircraft(g,scene,i,false);
-    if (selected>=0) aircraft(g,scene,selected,true);
+        if (i!=selected) aircraft(g,ui,i,false);
+    if (selected>=0) aircraft(g,ui,selected,true);
     for (int i=0;i<Damage::bands;++i) changed.bits[i]|=previous.bits[i];
     Canvas chrome(frame);
     if (drawHeader) {
-        header(chrome,scene);
+        header(chrome,ui.traffic);
         changed.mark(0,0,Width,MapTop);
     }
     if (drawBar) {
-        bar(chrome,scene,selected);
-        changed.mark(0,MapBottom,Width,Height);
+        bar(chrome,ui);
+        changed.mark(0,MapBottom,hintOnly?ValuesX:Width,Height);
     }
 }
 
-void Screen::testPattern(int target, uint32_t heap, uint32_t psram) {
+void Screen::testPattern(int target, uint32_t heap, uint32_t psram, bool closePair) {
     invalid=true;
     Canvas g(frame);
     g.rect({0,0,Width,Height},panel);
@@ -229,6 +308,7 @@ void Screen::testPattern(int target, uint32_t heap, uint32_t psram) {
         g.text(b.x+(b.w-g.measure(label,Font::Bold))/2,b.y+27,label,Font::Bold,white);
     };
     button(SpeakerButton,"Test speaker",rgb(0x066885));
+    button(PairButton,closePair?"Restart":"Close pair",rgb(0x21465b));
     button(BackButton,"Back to radar",rgb(0x21465b));
 }
 } // namespace atc

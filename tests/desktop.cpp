@@ -34,15 +34,134 @@ void testAudio() {
     }
 }
 
+void testTraffic();
+
+Action tap(Controls& ui,int x,int y=246) {
+    const uint32_t now=ui.traffic.ms;
+    Action action=ui.sample(true,x,y,now);
+    ui.sample(false,x,y,now);
+    return action;
+}
+
+void testControls() {
+    Controls ui;
+    for (int i=0;i<FlightCount;++i) {
+        auto f=ui.traffic.flights[i];
+        tap(ui,int(f.pos.x),int(f.pos.y));
+        assert(ui.selected==i);
+        tap(ui,450);
+        assert(ui.selected==-1);
+        tap(ui,80+160*i);
+        assert(ui.selected==i);
+        tap(ui,2,210);
+        assert(ui.selected==-1);
+    }
+    tap(ui,240);
+    for (int x : {172,276,376}) {
+        tap(ui,x);
+        assert(ui.edit==Field::None);
+    }
+    const auto& f=ui.traffic.flights[0];
+    ui.sample(true,68,174,0);
+    ui.sample(true,68,74,20);
+    assert(ui.dragging && ui.routeHeading()==0 && f.targetHeading==70);
+    ui.sample(true,70,172,40);
+    ui.sample(false,0,0,50);
+    assert(!ui.dragging && f.targetHeading==70);
+    ui.sample(true,68,174,100);
+    ui.sample(true,120,174,200);
+    assert(ui.routeHeading()==90 && f.targetHeading==70);
+    const Action release=ui.sample(false,0,0,300);
+    assert(release==Action::Issued && f.targetHeading==90);
+    tap(ui,174);
+    tap(ui,140);
+    assert(ui.draft==85 && f.targetHeading==90);
+    tap(ui,380);
+    assert(f.targetHeading==85);
+    tap(ui,275);
+    ui.sample(true,300,246,100);
+    ui.sample(true,300,246,510);
+    assert(ui.draft==2500);
+    ui.sample(true,300,246,520);
+    ui.sample(false,0,0,530);
+    assert(ui.draft==3000 && f.targetAltitude==2000);
+    tap(ui,450);
+    assert(f.targetAltitude==2000 && ui.selected==0);
+    tap(ui,275);
+    tap(ui,300);
+    tap(ui,380);
+    tap(ui,375);
+    tap(ui,140);
+    tap(ui,380);
+    assert(f.targetSpeed==150 && f.targetAltitude==2500 && f.targetHeading==85);
+    ui.advance(3000);
+    assert(f.speedKt==150 && f.altitudeFt==2500 && f.heading()==85);
+    // Verify the editor limits, heading wrap and cancellation.
+    tap(ui,275);
+    for (int i=0;i<25;++i) tap(ui,140);
+    assert(ui.draft==MinAltitude);
+    for (int i=0;i<25;++i) tap(ui,300);
+    assert(ui.draft==MaxAltitude);
+    tap(ui,450);
+    tap(ui,375);
+    for (int i=0;i<25;++i) tap(ui,140);
+    assert(ui.draft==MinSpeed);
+    for (int i=0;i<25;++i) tap(ui,300);
+    assert(ui.draft==MaxSpeed);
+    tap(ui,450);
+    tap(ui,174);
+    for (int i=0;i<18;++i) tap(ui,140);
+    assert(ui.draft==355);
+    tap(ui,300);
+    assert(ui.draft==0);
+    tap(ui,12,40);
+    assert(f.targetHeading==85 && f.targetSpeed==150 && f.targetAltitude==2500);
+
+    ui.reset(true);
+    tap(ui,225,97);
+    assert(ui.count==2 && ui.selected==-1);
+    Box right=ui.choiceBox(1);
+    tap(ui,right.x+right.w/2);
+    assert(ui.selected==2 && ui.count==0 && ui.edit==Field::None);
+    tap(ui,225,97);
+    assert(ui.count==2 && ui.selected==-1);
+    tap(ui,135);
+    assert(ui.selected==0 && ui.edit==Field::None);
+    tap(ui,225,97);
+    tap(ui,450);
+    assert(ui.count==0 && ui.selected==-1);
+
+    // A drag cannot override the boundary turn or issue a stale heading.
+    ui.reset();
+    ui.traffic.command(0,180,2000,160);
+    ui.sample(true,68,174,0);
+    ui.sample(true,160,174,10);
+    while (!f.returning && ui.traffic.ms<15000) ui.advance(25);
+    assert(f.returning && !ui.dragging);
+    int inward=f.targetHeading;
+    ui.sample(false,0,0,ui.traffic.ms);
+    tap(ui,174);
+    assert(f.targetHeading==inward && ui.edit==Field::None);
+    tap(ui,375);
+    tap(ui,300);
+    tap(ui,380);
+    assert(f.targetSpeed==170 && f.targetHeading==inward);
+}
+
 void test(Screen screen) {
     testAudio();
+    testTraffic();
+    testControls();
     for (Point target : Targets) {
-        assert(!SpeakerButton.contains(int(target.x), int(target.y), 23));
-        assert(!BackButton.contains(int(target.x), int(target.y), 23));
+        for (Box b : {SpeakerButton,PairButton,BackButton})
+            assert(!b.contains(int(target.x),int(target.y),23));
     }
     std::vector<Color> baseline(Width*Height);
     std::vector<Color> panel(Width*Height);
-    auto transfer=[&]() {
+    Screen reference{baseline.data(),screen.map};
+    Controls ui;
+    auto checkFrame=[&](bool header,bool footer,bool hintOnly=false) {
+        screen.paint(ui,header,footer,hintOnly);
         screen.changed.visit([&](Box b) {
             assert(b.x>=0 && b.y>=0 && b.x+b.w<=Width && b.y+b.h<=Height && b.h<=16);
             for(int y=b.y;y<b.y+b.h;++y) {
@@ -50,47 +169,59 @@ void test(Screen screen) {
                 memcpy(panel.data()+start,screen.frame+start,b.w*sizeof(Color));
             }
         });
+        reference.invalid=true;
+        reference.paint(ui);
+        assert(panel==baseline);
     };
-    Screen reference{baseline.data(),screen.map};
-    for (uint32_t ms=0;ms<DemoPeriodMs;ms+=250) {
-        Scene s(ms);
+    for (int sample=0;sample<480;++sample) {
         for (int i=0;i<FlightCount;++i) {
-            const auto& f=s.flights[i];
-            assert(f.pos.x>12 && f.pos.x<Width-12 && f.pos.y>=MapTop+12 && f.pos.y<MapBottom-12);
-            assert(f.label.x>=0 && f.label.x+f.label.w<=Width);
-            assert(f.label.y>=MapTop && f.label.y+f.label.h<=MapBottom);
-            assert(s.hit(int(f.pos.x),int(f.pos.y),-1)==i);
-            assert(s.hit(f.label.x+42,f.label.y+16,(i+1)%3)==i);
-            assert(s.hit(i*160+80,245,-1)==i);
-            assert(s.hit(450,245,i)==-1);
-            assert(s.hit(1,210,i)==-1);
+            auto box=ui.labels[i];
+            assert(box.x>=0 && box.x+box.w<=Width);
+            assert(box.y>=MapTop && box.y+box.h<=MapBottom);
+            tap(ui,box.x+42,box.y+16);
+            assert(ui.selected==i);
             for (int j=0;j<FlightCount;++j) {
+                Point p=ui.traffic.flights[j].pos;
+                assert(!box.contains(int(p.x),int(p.y),12));
                 if (i==j) continue;
-                const auto& b=s.flights[j].label;
-                assert(!b.contains(int(f.pos.x),int(f.pos.y),12));
-                assert(b.x+b.w<=f.label.x || b.x>=f.label.x+f.label.w ||
-                       b.y+b.h<=f.label.y || b.y>=f.label.y+f.label.h);
+                auto b=ui.labels[j];
+                assert(b.x+b.w<=box.x || b.x>=box.x+box.w ||
+                       b.y+b.h<=box.y || b.y>=box.y+box.h);
             }
         }
-        int id=int(ms/250)%4-1;
-        screen.paint(s,id);
-        transfer();
-        // A partial refresh can skip the header and footer if values are unchanged.
-        Scene next(ms+1);
-        screen.paint(next,id,false,false);
-        transfer();
-        reference.invalid=true;
-        reference.paint(next,id);
-        assert(panel==baseline);
+        ui.selected=sample%4-1;
+        checkFrame(true,true);
+        uint32_t second=ui.traffic.ms/1000;
+        bool returning=ui.selected>=0 && ui.traffic.flights[ui.selected].returning;
+        bool barChanged=ui.advance(250);
+        bool hintOnly=ui.selected>=0 && returning==ui.traffic.flights[ui.selected].returning;
+        checkFrame(second!=ui.traffic.ms/1000,barChanged,hintOnly);
     }
+    ui.reset();
+    ui.sample(true,68,174,0);
+    ui.sample(true,130,112,25);
+    checkFrame(true,true);
+    assert(ui.dragging && ui.routeHeading()==45);
+    const auto tip=ui.path[Controls::PathSize-1];
+    for (Box b : ui.labels) assert(!b.contains(int(tip.x),int(tip.y),4));
+    ui.sample(false,0,0,50);
+    checkFrame(false,true);
+    for (int i=0;i<25;++i) {
+        bool changed=ui.advance(33);
+        checkFrame(false,changed,true);
+    }
+    ui.reset(true);
+    tap(ui,225,97);
+    checkFrame(true,true);
+    tap(ui,150);
+    checkFrame(false,true);
+    tap(ui,275);
+    checkFrame(false,true);
     for (int k=0;k<=5;++k) screen.testPattern(k,120000,7100000);
     std::fill(panel.begin(),panel.end(),0);
-    screen.paint(Scene(0),-1,false,false);
-    transfer();
-    reference.invalid=true;
-    reference.paint(Scene(0),-1);
-    assert(panel==baseline);
-    fprintf(stderr,"Both audio cues and 120 scene samples passed, including flight positions, touch and partial redraw.\n");
+    ui.cancel();
+    checkFrame(false,false);
+    fprintf(stderr,"Passed audio, 15/30/60 FPS replay, turn forecasts, flight controls, close pair and 480 scene checks with partial redraw.\n");
 }
 
 int main(int argc,char** argv) {
@@ -104,16 +235,19 @@ int main(int argc,char** argv) {
 #ifdef _WIN32
     _setmode(_fileno(stdout),_O_BINARY);
 #endif
-    // The host sends a simulation time, a selected flight, and an optional tap.
+    Controls ui;
+    ui.reset(argc>1 && strcmp(argv[1],"--close-pair")==0);
     unsigned ms; int selected,x,y;
     std::vector<unsigned char> rgb8(Width*Height*3);
     while (scanf("%u%d%d%d",&ms,&selected,&x,&y)==4) {
-        if (selected < -1 || selected>8) return 1;
-        Scene scene(ms);
+        if (selected < -1 || selected>8 || ms<ui.traffic.ms) return 1;
+        ui.advance(ms-ui.traffic.ms);
         if (selected>=FlightCount) screen.testPattern(selected-FlightCount,165888,7602176);
         else {
-            if (x>=0) selected=scene.hit(x,y,selected);
-            screen.paint(scene,selected);
+            ui.selected=selected;
+            ui.sample(x>=0,x,y,ms);
+            selected=ui.selected;
+            screen.paint(ui);
         }
         for (int i=0;i<Width*Height;++i) {
             rgb8[i*3]=(fb[i]>>11)*255/31;

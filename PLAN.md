@@ -2,7 +2,7 @@
 
 Build an original touchscreen game about managing arrivals and departures on a shared runway. Bring the pressure of a busy shift to life with a modern, full-colour air traffic display, responsive controls and pilots who talk back through the connected speaker.
 
-**Loop 1 status** — The interactive radar is running on the JC4827W543. Finish the [physical checks](#verify-loop-1-on-the-board) before adding heading, altitude and speed controls in Loop 2. See [the demo guide](README.md) for controls and desktop preview commands.
+**Loops 1 and 2 are complete on the JC4827W543.** Use the [demo guide](README.md) to try flight controls, close aircraft and the desktop preview. The [Loop 2 results](#loop-2-results-from-19-december-2026) cover both desktop and hardware tests. Loop 3 adds runway operations and holding patterns.
 
 ## Design direction
 
@@ -62,8 +62,8 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 - [x] Desktop checks passed at 120 points in the script, including selection, label bounds and redraw after diagnostics. An additional 1,800-frame comparison matched full redraws pixel for pixel. These results cover the renderer and touch logic.
 - [x] Charles heard both the 160 ms aircraft selection chime and the 600 ms **Test speaker** cue on the board. The firmware generates both cues without an SD card. Serial capture confirmed that I2S transmitted all 16 nonzero blocks for each of six selection chimes. Both cues also passed the desktop tests.
 - [x] The COM8 capture showed selection of all three flights, switching and deselection. With a route selected, the radar ran at 30.0–30.3 FPS. All seven touch updates took 34.7–37.1 ms from detection to the updated frame. Free heap stayed at 293,080 bytes and free PSRAM at 7,862,396 bytes across two cycle boundaries.
-- [ ] Confirm that labels are readable on the physical display and check for clipping or flicker.
-- [ ] Hold Port Alder for 1.5 seconds and tap all five targets. Check the colour bars and return to the radar.
+- [x] Charles confirmed readability on the physical display.
+- [x] Charles confirmed the five-point touch test in diagnostics.
 
 **Done when** Charles can select each flight, switch between flights and deselect on the physical board. Record the build profile, hardware results and any missed targets before moving on. Keep flights on scripted routes until Loop 2.
 
@@ -71,11 +71,21 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 
 ### Loop 2 — Heading, altitude and speed
 
-- [ ] Keep aircraft movement and flight states in portable C++. Use a fixed simulation step independent of rendering and audio.
-- [ ] Add heading preview, altitude and speed controls. Model gradual turns, climbs, descents and speed changes.
-- [ ] Test one-handed selection with two aircraft 20 pixels apart. If a tap could select either, offer both callsigns as large choices before enabling a command.
+- [x] Keep aircraft movement and flight states in portable C++. Use a fixed simulation step independent of rendering and audio.
+- [x] Add heading preview, altitude and speed controls. Model gradual turns, climbs, descents and speed changes.
+- [x] Offer large callsign buttons when a tap could select more than one flight. Block commands until the player chooses.
+- [x] Charles confirmed that both callsigns could be chosen one-handed on the board with two aircraft 20 pixels apart in [Close pair](README.md#check-close-aircraft-and-touch).
 
 **Done when** replaying timed commands at different frame rates produces the same flight paths.
+
+#### Loop 2 results from 19 December 2026
+
+- [x] The simulation advances in 25 ms steps. Nine commands replayed over three minutes at 15, 30 and 60 FPS produced identical positions, headings, altitudes and speeds at all 2,700 shared sample times.
+- [x] Desktop tests passed for drag preview and cancellation, heading wrap, gradual changes, target limits, a stationary WJA217, ambiguous taps and both audio cues. Partial screen updates matched full redraws across 480 scene samples. AddressSanitizer and UndefinedBehaviorSanitizer passed.
+- [x] Inspected the desktop preview at 480 × 272. Label placement now favours positions clear of the projected route. Practice traffic turns inward at the sector boundary. During that manoeuvre, only heading is locked.
+- [x] Arduino Maker Workshop compiled and uploaded `atc-jc4827w543` to COM8. The build used 443,880 bytes of flash (33%) and 48,928 bytes of static RAM (14%). Serial startup identified Loop 2, the GT911 and successful I2S initialization.
+- [x] During a 60-second capture with no flight selected, every reporting window measured 30.0 FPS. Average draw and transfer times were 12.5–13.6 ms. Free heap held at 292,392 bytes and free PSRAM at 7,862,396 bytes.
+- [x] Charles confirmed the green turn preview and gradual responses to heading, altitude and speed commands on the touchscreen. A second COM8 capture showed ACA452 turning from 070° through 112° to 130° and AFR831 turning from 265° through 330° to 000°. The capture recorded heading commands only. Selection and command updates took 27.6–28.9 ms, with 29.9–30.3 FPS and unchanged free heap and PSRAM.
 
 ### Loop 3 — Takeoffs, landings and holding patterns
 

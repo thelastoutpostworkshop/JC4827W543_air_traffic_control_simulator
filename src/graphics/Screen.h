@@ -1,5 +1,5 @@
 #pragma once
-#include "../simulation/Demo.h"
+#include "../input/Controls.h"
 
 namespace atc {
 // Reference a map and a composited screen owned by the host or ESP32.
@@ -9,9 +9,9 @@ struct Screen {
     Damage previous{}, changed{};
     bool invalid=true;
     void begin();
-    void paint(const Scene& scene, int selected, bool header=true, bool controls=true);
-    void testPattern(int target, uint32_t heap, uint32_t psram);
+    void paint(Controls& ui, bool header=true, bool controls=true, bool hintOnly=false);
+    void testPattern(int target, uint32_t heap, uint32_t psram, bool closePair=false);
 };
 constexpr Point Targets[]={{24,24},{455,24},{455,247},{24,247},{240,136}};
-constexpr Box SpeakerButton{78,222,150,44}, BackButton{252,222,150,44};
+constexpr Box SpeakerButton{55,222,124,44}, PairButton{185,222,110,44}, BackButton{301,222,124,44};
 } // namespace atc
