@@ -27,7 +27,7 @@ def build():
                for p in sorted((ROOT / "src" / folder).glob("*.cpp"))]
     subprocess.run([*launcher, compiler, "-std=c++17", "-O2", "-Wall", "-Wextra",
                     "tests/desktop.cpp", "tests/traffic.cpp", "tests/runway.cpp", "tests/wave.cpp", "tests/radio.cpp",
-                    *sources, "-o", target], cwd=ROOT, check=True)
+                    "tests/rush.cpp", "tests/separation.cpp", *sources, "-o", target], cwd=ROOT, check=True)
     return launcher + [target]
 
 
@@ -44,7 +44,7 @@ def render(proc, ms, selected, tap=(-1, -1)):
 def interactive(proc, ms, selected):
     import tkinter as tk
     root = tk.Tk()
-    root.title("Port Alder | Loop 4")
+    root.title("Port Alder | Loop 5")
     display = tk.Label(root, bd=0, highlightthickness=0)
     display.pack()
     start = time.monotonic()

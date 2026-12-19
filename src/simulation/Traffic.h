@@ -2,9 +2,12 @@
 #include "Procedure.h"
 
 namespace atc {
+class Traffic;
+struct Encounter;
 constexpr int FlightCount=3;
 constexpr int MinAltitude=500, MaxAltitude=9500;
 constexpr int MinSpeed=120, MaxSpeed=300;
+constexpr int RushHoldFt=3500;
 constexpr uint32_t WaitMs=10000, LowFuelMs=75000;
 constexpr int Arrival=0, Departure=1, Overflight=2;
 
@@ -32,14 +35,21 @@ struct Flight {
     }
     const char* phase() const;
     int secondsLeft() const { return (remainingMs+999)/1000; }
+    uint32_t touchdownMs() const;
     float progress() const;
 
 private:
     friend class Traffic;
+    friend Encounter predictSeparation(const Traffic&);
     int courseQ_, speedQ_; // Quarter degrees and quarter knots
     int recovery_;
     Point direction_;
     Procedure path_;
+    uint32_t resumeMs_=0; // Final approach still to fly after a missed approach
+    bool spacing_=false, secondStand_=false;
+    void rushFinal(bool second);
+    void extendHold();
+    void sample();
     void steer(int courseQ);
     void step();
     void move(uint32_t dt);
@@ -51,8 +61,13 @@ class Traffic {
 public:
     Flight flights[FlightCount];
     uint32_t ms;
+    bool rush=false;
     Traffic() { reset(); }
     void reset(bool closePair=false);
+    void startCrossing();
+    void startRush();
+    bool needsSpacing() const { return flights[Arrival].spacing_; }
+    uint32_t waitDurationMs() const;
     void advance(uint32_t elapsedDeltaMs);
     // During automatic turns, keep targetHeading to change speed or altitude.
     bool command(int id,int heading,int altitudeFt,int speedKt);
@@ -65,6 +80,7 @@ public:
     static void project(const Flight& f,int heading,Point* output,int count);
 
 private:
+    friend Encounter predictSeparation(const Traffic&);
     void spawn(int id,bool closePair=false);
     int head_[2]{};
     uint32_t remainderMs_;

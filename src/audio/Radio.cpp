@@ -16,8 +16,21 @@ int loadEmbedded() {
 
 void Radio::clear() {
     speaking_=haveLast_=false;
+    hazard_=Alert::None;
+    warning_=false;
+    caption_[0]=0;
     pending_=0;
     ++revision;
+}
+
+static bool isRequest(Call kind) {
+    return kind==Call::Inbound || kind==Call::Rejoin || kind==Call::Ready || kind==Call::Contact;
+}
+
+void Radio::insert(Message m,int i) {
+    for (int j=pending_;j>i;--j) queue_[j]=queue_[j-1];
+    queue_[i]=m;
+    ++pending_;
 }
 
 void Radio::remove(int i) {
@@ -40,21 +53,57 @@ void Radio::say(const char* code,Call kind,int value) {
     for (int i=pending_-1;i>=0;--i) {
         const auto& old=queue_[i];
         if (old.who!=m.who) continue;
-        const bool request=old.kind==Call::Inbound || old.kind==Call::Rejoin ||
-                           old.kind==Call::Ready || old.kind==Call::Contact;
-        if (request || old.kind==kind) remove(i);
+        if (isRequest(old.kind) || old.kind==kind) remove(i);
     }
     if (pending_==Capacity) remove(queue_[0].kind==Call::LowFuel?1:0);
-    if (kind==Call::LowFuel) {
-        for (int i=pending_;i>0;--i) queue_[i]=queue_[i-1];
-        queue_[0]=m;
-    } else queue_[pending_]=m;
-    ++pending_;
+    insert(m,kind==Call::LowFuel?0:pending_);
+}
+
+void Radio::alert(Alert type,bool newEncounter) {
+    // A new pair can require the same phrase. Do not cut it off mid-word.
+    if (type==hazard_ && (!newEncounter || warning_ || type==Alert::None)) return;
+    hazard_=type;
+    if (type==Alert::None) {
+        if (warning_) finish();
+        return;
+    }
+    // Tower warnings never wait in the queue. Restart an interrupted call
+    // from its beginning unless a newer call already superseded it.
+    if (!warning_ && speaking_ && part_!=Part::Close && part_!=Part::Tail) {
+        bool superseded=false;
+        for (int i=0;i<pending_;++i)
+            if (queue_[i].who==current_.who && (isRequest(current_.kind) ||
+                queue_[i].kind==current_.kind)) superseded=true;
+        if (!superseded) {
+            if (pending_==Capacity) remove(queue_[0].kind==Call::LowFuel?1:0);
+            insert(current_,pending_ && queue_[0].kind==Call::LowFuel?1:0);
+        }
+    }
+    speaking_=warning_=true;
+    index_=count_=0;
+    position_=0;
+    part_=Part::Open;
+    const bool traffic=type==Alert::Traffic;
+    append(traffic?Clip::TrafficAlert:Clip::RunwayAlert);
+    snprintf(caption_,sizeof(caption_),"%s",traffic?"TRAFFIC":"RWY CONFLICT");
+    ++revision;
 }
 
 void Radio::replay() {
-    if (haveLast_) say(callsign(),current_.kind,current_.value);
-    else say("ACA452",Call::Inbound);
+    if (haveLast_ && !warning_) say(callsign(),current_.kind,current_.value);
+}
+
+void Radio::finish() {
+    warning_=false;
+    if (pending_) {
+        const Message next=queue_[0];
+        remove(0);
+        start(next);
+    } else {
+        speaking_=false;
+        caption_[0]=0;
+        ++revision;
+    }
 }
 
 void Radio::start(Message m) {
@@ -73,8 +122,7 @@ void Radio::start(Message m) {
         append(clip);
         snprintf(caption_,sizeof(caption_),"%s",text);
     };
-    const bool request=m.kind==Call::Inbound || m.kind==Call::Ready ||
-        m.kind==Call::LowFuel || m.kind==Call::Contact || m.kind==Call::Rejoin;
+    const bool request=isRequest(m.kind) || m.kind==Call::LowFuel;
     if (request) append(m.who);
     switch (m.kind) {
         case Call::Inbound: fixed(Clip::Inbound,"Request landing"); break;
@@ -137,16 +185,7 @@ int Radio::sample() {
         return 0;
     }
     if (part_==Part::Tail) {
-        if (position_>=ms*150) {
-            if (pending_) {
-                const Message next=queue_[0];
-                remove(0);
-                start(next);
-            } else {
-                speaking_=false;
-                ++revision;
-            }
-        }
+        if (position_>=ms*150) finish();
         return 0;
     }
     // Two short bursts of decaying noise simulate radio squelch.

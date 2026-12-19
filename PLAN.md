@@ -2,7 +2,7 @@
 
 Build an original touchscreen game about managing arrivals and departures on a shared runway. Bring the pressure of a busy shift to life with a modern, full-colour air traffic display, responsive controls and pilots who talk back through the connected speaker.
 
-**Loops 1–4 are complete on the JC4827W543.** Use the [radio guide](README.md#listen-to-the-pilots) to try the pilot voices, live readbacks and low-fuel call. Loop 5 adds conflict detection and prediction.
+**Loops 1–5 are complete on the JC4827W543.** Try the [conflict drills](README.md#try-the-conflict-drills) to redirect converging aircraft or protect a low-fuel arrival. Loop 6 adds the first scored three-minute shift.
 
 ## Design direction
 
@@ -122,10 +122,22 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 
 ### Loop 5 — Conflict detection and prediction
 
-- [ ] Predict runway conflicts and loss of aircraft separation. Show where a conflict will occur and give urgent calls priority.
-- [ ] Test a busy approach with audio muted, including the early departure in the first shift below.
+- [x] Predict runway conflicts and loss of aircraft separation. Show where a conflict will occur and give urgent calls priority.
+- [x] Test a busy approach with audio muted, including the early departure in the first shift below.
 
 **Done when** the player receives a warning in time to act and resolving the conflict clears the warning.
+
+#### Loop 5 results from 19 December 2026
+
+- [x] The [Crossing and Runway drills](README.md#try-the-conflict-drills) run from the touchscreen. A 25-second forecast uses the flight model to predict the first loss of separation. The amber marker turns red with 10 seconds left. The tower interrupts routine calls. Captions and the map remain active when muted.
+- [x] Desktop replay predicted the crossing at 21.450 seconds. A southbound turn cleared the warning. Tests covered the separation limits, takeoff, a one-tick loss, the forecast horizon, radar redraws and muted input. AddressSanitizer and UndefinedBehaviorSanitizer passed.
+- [x] In the runway drill, launching POE348 before 1:02 puts JBU624 and UAL385 just 11 seconds apart. Holding JBU624 for two extra circuits restores spacing. The drill extends the hold automatically after one circuit if the player does nothing. Waiting until 1:20 leaves room for both arrivals. Desktop testing covered all 480 early departure ticks and all 161 ticks of the safe gap from 1:18 to 1:22.
+- [x] The voice bank now includes 67 embedded clips. A desktop test of the optional HD pack loaded all 67 files using 2,956,962 bytes. Playback from a physical microSD card remains unverified.
+- [x] Arduino Maker Workshop compiled `atc-jc4827w543` and verified the upload hash on COM8. The build used 1,012,604 bytes of flash (77% of the application partition) and 52,760 bytes of static RAM (16%).
+- [x] COM8 identified Loop 5, the 480 × 272 NV3041A, GT911 touch and all 67 embedded clips. The Crossing advisory began with 21.450 seconds remaining. The tower interrupted WJA217 with 9.982 seconds left and the pilot resumed afterward. The radar ran at 30.0 FPS during the crossing, with 287,792 bytes of free heap and 7,862,396 bytes of free PSRAM.
+- [x] Charles heard the tower warning and confirmed the alert cleared on the touchscreen. A second capture showed ACA452 changing from 090° to a requested 175° and the conflict clearing. The updated frame took 39.1 ms. A subsequent early launch triggered a runway warning for JBU624 and UAL385, 11 seconds apart.
+- [x] During the muted COM8 test, POE348 took off early. The 11-second gap warning cleared when JBU624 accepted the extended hold. The count of audio blocks with nonzero samples stayed at 585 throughout the muted interval, including UAL385's low-fuel call. The capture showed UAL385 touching down while JBU624 was still circling. Runway drill frame rates were 29.9–30.3 FPS. The takeoff and hold updates took 49.9 ms and 43.2 ms.
+- [x] Charles confirmed that the red **11s gap** warning appeared and cleared silently on the board after **Hold JBU624**.
 
 ### Loop 6 — First playable shift
 

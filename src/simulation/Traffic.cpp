@@ -24,6 +24,9 @@ constexpr const char* requests[][4]={
     {"WJA217","POE348","AAL785","FFT212"}
 };
 constexpr int QueueSize=sizeof(requests[0])/sizeof(requests[0][0]);
+// Elapsed times in the runway exercise, starting at 0:50 in the first shift.
+constexpr uint32_t FirstFinalMs=12000, PriorityFinalMs=48000;
+constexpr uint32_t FuelCallMs=25000, ReleaseMs=30000;
 } // namespace
 
 const char* commandName(Clearance c) {
@@ -55,8 +58,13 @@ const char* Flight::phase() const {
 
 float Flight::progress() const {
     if (!remainingMs) return 0;
-    const auto duration=stage==Stage::Waiting ? WaitMs : path_.durationMs;
+    const auto duration=resumeMs_ && !spacing_ ? 3*HoldMs : path_.durationMs;
     return 1.f-float(remainingMs)/duration;
+}
+
+uint32_t Flight::touchdownMs() const {
+    if (stage==Stage::Final) return remainingMs;
+    return resumeMs_ ? remainingMs+resumeMs_ : 0;
 }
 
 void Traffic::spawn(int id,bool closePair) {
@@ -91,18 +99,59 @@ void Traffic::spawn(int id,bool closePair) {
 }
 
 void Traffic::reset(bool closePair) {
+    rush=false;
     ms=remainderMs_=0;
     head_[Arrival]=head_[Departure]=0;
     for (int i=0;i<FlightCount;++i) spawn(i,closePair);
 }
 
+void Traffic::startCrossing() {
+    reset();
+    for (int id : {Arrival,Overflight}) {
+        Flight& f=flights[id];
+        f.pos={id==Arrival?110.f:322.f,89};
+        f.targetHeading=id==Arrival?90:270;
+        f.steer(f.targetHeading*4);
+        f.targetAltitude=f.altitudeFt=3000;
+        f.targetSpeed=f.speedKt=200;
+        f.speedQ_=f.speedKt*4;
+    }
+}
+
+void Flight::rushFinal(bool second) {
+    secondStand_=second;
+    callsign=requests[Arrival][second?2:1];
+    targetHeading=second?270:66;
+    steer(targetHeading*4);
+    pos=second?Point{410,57}:Point{188-84*direction_.x,145-84*direction_.y};
+    targetAltitude=second?4000:1200;
+    targetSpeed=second?190:150;
+    path_.approach(pos,angle,targetAltitude,targetSpeed);
+    path_.durationMs=second?PriorityFinalMs:FirstFinalMs;
+    follow(Stage::Final);
+    if (resumeMs_) {
+        remainingMs=resumeMs_;
+        resumeMs_=0;
+    }
+    sample();
+}
+
+void Traffic::startRush() {
+    reset();
+    rush=true;
+    flights[Arrival].rushFinal(false);
+    flights[Departure].callsign=requests[Departure][1];
+    flights[Overflight].rushFinal(true);
+}
+
 const char* Traffic::nextCallsign(int id) const {
-    if (id!=Arrival && id!=Departure) return nullptr;
+    if (rush || (id!=Arrival && id!=Departure)) return nullptr;
     return requests[id][(head_[id]+1)%QueueSize];
 }
 
 int Traffic::occupant() const {
     if (flights[Arrival].stage==Stage::Landing) return Arrival;
+    if (flights[Overflight].stage==Stage::Landing) return Overflight;
     if (flights[Departure].stage==Stage::Takeoff) return Departure;
     return -1;
 }
@@ -112,9 +161,11 @@ const char* Traffic::blocked(int id,Clearance c) const {
     const Stage stage=flights[id].stage;
     switch (c) {
         case Clearance::Hold:
+            if (id==Arrival && needsSpacing()) return nullptr;
+            if (flights[id].lowFuel) return "Low fuel";
+            [[fallthrough]];
         case Clearance::Land:
             if (stage!=Stage::Approach) return "Not on approach";
-            if (c==Clearance::Hold && flights[id].lowFuel) return "Low fuel";
             if (c==Clearance::Land && occupant()>=0) return "Runway busy";
             return nullptr;
         case Clearance::Wait:
@@ -123,12 +174,16 @@ const char* Traffic::blocked(int id,Clearance c) const {
             if (stage!=Stage::Ready) return "Not ready";
             if (c==Clearance::Wait) return nullptr;
             if (occupant()>=0) return "Runway busy";
-            const Flight& inbound=flights[Arrival];
-            if (inbound.stage==Stage::Final && inbound.remainingMs<RunwayMs)
-                return "Short final";
+            for (int i : {Arrival,Overflight}) {
+                const uint32_t eta=flights[i].touchdownMs();
+                // The first exercise decision can force a missed approach.
+                if (rush && i==Arrival && ms<FirstFinalMs) continue;
+                if (eta && eta<RunwayMs) return "Short final";
+            }
             return nullptr;
         }
         case Clearance::Next:
+            if (rush) return "Exercise";
             if (stage!=Stage::Landed && stage!=Stage::Departed) return "In progress";
             return nullptr;
     }
@@ -138,7 +193,17 @@ const char* Traffic::blocked(int id,Clearance c) const {
 void Flight::follow(Stage s) {
     stage=s;
     returning=false;
-    remainingMs=stage==Stage::Waiting?WaitMs:path_.durationMs;
+    remainingMs=path_.durationMs;
+}
+
+void Flight::extendHold() {
+    spacing_=false;
+    remainingMs+=2*HoldMs; // One extra lap would still leave only 14 seconds.
+}
+
+uint32_t Traffic::waitDurationMs() const {
+    const uint32_t tick=ms-remainderMs_;
+    return rush && tick<ReleaseMs ? std::max(WaitMs,ReleaseMs-tick) : WaitMs;
 }
 
 bool Traffic::clear(int id,Clearance c) {
@@ -146,6 +211,10 @@ bool Traffic::clear(int id,Clearance c) {
     Flight& f=flights[id];
     switch (c) {
         case Clearance::Hold:
+            if (needsSpacing()) {
+                f.extendHold();
+                break;
+            }
             f.path_.hold(f.pos,f.angle,f.altitudeFt,f.speedKt);
             f.follow(Stage::Holding);
             break;
@@ -154,9 +223,17 @@ bool Traffic::clear(int id,Clearance c) {
             f.follow(Stage::Final);
             break;
         case Clearance::Wait:
+            f.path_.durationMs=waitDurationMs();
             f.follow(Stage::Waiting);
             break;
         case Clearance::Takeoff:
+            if (rush && ms<FirstFinalMs) {
+                Flight& a=flights[Arrival];
+                a.resumeMs_=a.remainingMs;
+                a.spacing_=true;
+                a.path_.hold(a.pos,a.angle,a.altitudeFt,a.speedKt);
+                a.follow(Stage::Holding);
+            }
             f.path_.takeoff();
             f.follow(Stage::Takeoff);
             break;
@@ -166,6 +243,25 @@ bool Traffic::clear(int id,Clearance c) {
             break;
     }
     return true;
+}
+
+void Flight::sample() {
+    const uint32_t elapsed=resumeMs_ ? (HoldMs-remainingMs%HoldMs)%HoldMs
+                                     : path_.durationMs-remainingMs;
+    const Pose p=path_.sample(elapsed);
+    pos=p.pos;
+    angle=p.angle;
+    const int course=int(roundf(angle*4.f/DegreesToRadians))+90*4;
+    courseQ_=(course%CircleQ+CircleQ)%CircleQ;
+    altitudeFt=p.altitudeFt;
+    if (resumeMs_) {
+        // Climb clear of traffic on final, descending on the last circuit.
+        const uint32_t age=(spacing_?HoldMs:3*HoldMs)-remainingMs;
+        const uint32_t ramp=spacing_?age:std::min(age,remainingMs);
+        altitudeFt=std::min(RushHoldFt,altitudeFt+int(ramp/4));
+    }
+    speedKt=p.speedKt;
+    speedQ_=speedKt*4;
 }
 
 void Flight::move(uint32_t dt) {
@@ -181,28 +277,28 @@ void Flight::move(uint32_t dt) {
         uint32_t part=std::min(remainingMs,dt);
         remainingMs-=part;
         dt-=part;
-        if (stage!=Stage::Waiting) {
-            const Pose p=path_.sample(path_.durationMs-remainingMs);
-            pos=p.pos;
-            angle=p.angle;
-            const int course=int(roundf(angle*4.f/DegreesToRadians))+90*4;
-            courseQ_=(course%CircleQ+CircleQ)%CircleQ;
-            altitudeFt=p.altitudeFt;
-            speedKt=p.speedKt;
-            speedQ_=speedKt*4;
-        }
+        if (stage!=Stage::Waiting) sample();
         if (remainingMs) return;
         switch (stage) {
             case Stage::Waiting:
                 stage=Stage::Ready;
                 break;
             case Stage::Holding:
+                if (spacing_) {
+                    extendHold();
+                    break;
+                }
+                if (resumeMs_) {
+                    // Rebuild the fixed final instead of storing another path per flight.
+                    rushFinal(false);
+                    break;
+                }
                 steer(courseQ_);
                 stage=Stage::Approach;
                 break;
             case Stage::Final:
                 lowFuel=false;
-                path_.landing();
+                path_.landing(secondStand_);
                 follow(Stage::Landing);
                 break;
             case Stage::Landing:
@@ -294,6 +390,12 @@ void Traffic::advance(uint32_t elapsedDeltaMs) {
             f.move(StepMs);
         }
         // Evaluate at this tick, even when one frame spans several steps.
+        if (rush) {
+            Flight& priority=flights[Overflight];
+            if (priority.stage==Stage::Final && ms-remainderMs_>=FuelCallMs)
+                priority.lowFuel=true;
+            continue;
+        }
         Flight& a=flights[Arrival];
         const uint32_t age=ms-remainderMs_-arrivalSpawnMs_;
         if ((a.stage==Stage::Approach || a.stage==Stage::Holding) && age>=LowFuelMs)

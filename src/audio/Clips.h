@@ -68,6 +68,8 @@ enum class Clip : uint8_t {
     V2Speed,
     V2Thousand,
     V2Half,
+    TrafficAlert,
+    RunwayAlert,
     Count
 };
 constexpr int ClipCount=int(Clip::Count);

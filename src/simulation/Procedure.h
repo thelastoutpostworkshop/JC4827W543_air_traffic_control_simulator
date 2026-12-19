@@ -17,7 +17,7 @@ public:
     uint32_t durationMs=0;
     void approach(Point from,float angle,int altitudeFt,int speedKt);
     void hold(Point from,float angle,int altitudeFt,int speedKt);
-    void landing();
+    void landing(bool secondStand=false);
     void takeoff();
     Pose sample(uint32_t tMs) const;
 

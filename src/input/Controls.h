@@ -1,12 +1,16 @@
 #pragma once
-#include "../simulation/Traffic.h"
+#include "../simulation/Conflict.h"
 #include "../audio/Radio.h"
 
 namespace atc {
 enum class Field { None, Heading, Altitude, Speed };
-enum class Action { None, Changed, Choose, Selected, Issued, Cleared };
+enum class Action { None, Changed, Choose, Selected, Issued, Cleared, Drill };
+enum class Drill { Practice, Crossing, Runway };
 
 constexpr int CloseX=426, ValuesX=126, ValueWidth=100;
+constexpr int DrillsX=377;
+constexpr Box CrossingButton{0,220,142,52}, RunwayButton{142,220,142,52},
+              PracticeButton{284,220,142,52}, SpaceButton{231,220,249,52};
 constexpr Box Quieter{100,220,56,52}, Louder{156,220,56,52},
               Mute{212,220,106,52}, Replay{318,220,108,52};
 constexpr Box Less{112,MapBottom,60,52}, More{270,MapBottom,60,52},
@@ -20,7 +24,9 @@ constexpr Box HoldButton{116,MapBottom,90,52}, LandButton{206,MapBottom,100,52},
 struct Controls {
     Traffic traffic;
     radio::Radio com;
-    bool radioPanel=false;
+    bool radioPanel=false, drillPanel=false;
+    Drill drill=Drill::Practice;
+    Conflict conflict;
     Box labels[FlightCount]{};
     static constexpr int PathSize=32;
     Point path[PathSize]{};
@@ -34,6 +40,10 @@ struct Controls {
 
     Controls();
     void reset(bool closePair=false);
+    void startDrill(Drill mode);
+    bool showSpacing() const {
+        return traffic.needsSpacing() && !count && !dragging && edit==Field::None && !vectors;
+    }
     void layout();
     bool advance(uint32_t deltaMs); // true if the command bar changed
     Action sample(bool down,int x,int y,uint32_t now);
@@ -42,7 +52,10 @@ struct Controls {
     Box choiceBox(int index) const;
 
 private:
-    bool held=false, canDrag=false, speakerTap=false;
+    bool held=false, canDrag=false, speakerTap=false, drillsTap=false;
+    Encounter encounter;
+    uint32_t projectedAt=0;
+    void scan(bool force=false);
     int originX=0,originY=0,repeat=0;
     uint32_t repeatAt=0;
 

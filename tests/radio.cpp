@@ -51,12 +51,73 @@ int finish(Radio& r) {
     assert(r.muted ? peak==0 : peak>0);
     return peak;
 }
+
+void testAlerts() {
+    Radio r;
+    r.say("AFR831",Call::Heading,35);
+    cue::Block block;
+    for (int i=0;i<20;++i) r.render(block);
+    r.say("ACA452",Call::LowFuel);
+    r.alert(Alert::Traffic);
+    assert(!std::strcmp(r.callsign(),"TOWER") && !std::strcmp(r.caption(),"TRAFFIC"));
+    const auto revision=r.revision;
+    r.alert(Alert::Traffic);
+    r.replay();
+    assert(r.revision==revision && r.pending()==2);
+    finish(r);
+    assert(!std::strcmp(r.caption(),"LOW FUEL"));
+    finish(r);
+    assert(!std::strcmp(r.callsign(),"AFR831") && std::strstr(r.caption(),"035"));
+    finish(r);
+    r.alert(Alert::Traffic);
+    assert(!r.active());
+
+    // Replay can only repeat a pilot. Replacing and cancelling warnings
+    // must leave just the latest setting in the interrupted readback.
+    r.alert(Alert::None);
+    r.replay();
+    assert(r.active() && std::strstr(r.caption(),"035"));
+    r.alert(Alert::Runway);
+    assert(!std::strcmp(r.caption(),"RWY CONFLICT"));
+    r.say("AFR831",Call::Heading,260);
+    r.alert(Alert::Traffic);
+    assert(r.pending()==1 && !std::strcmp(r.caption(),"TRAFFIC"));
+    r.alert(Alert::None);
+    assert(!r.pending() && std::strstr(r.caption(),"260"));
+    finish(r);
+    assert(!r.active());
+    r.say("WJA217",Call::Ready);
+    r.say("WJA217",Call::Takeoff);
+    r.alert(Alert::Runway);
+    finish(r);
+    assert(!r.pending() && !std::strcmp(r.caption(),"Takeoff 07"));
+
+    r.clear();
+    r.muted=true;
+    r.alert(Alert::Runway);
+    assert(!std::strcmp(r.caption(),"RWY CONFLICT"));
+    finish(r);
+    r.alert(Alert::Runway);
+    assert(!r.active());
+    r.alert(Alert::None);
+    r.replay();
+    assert(!r.active());
+    r.alert(Alert::Runway);
+    assert(r.active());
+    r.clear();
+    assert(!r.active() && !*r.caption());
+    r.alert(Alert::Runway);
+    assert(r.active());
+    r.alert(Alert::None);
+    assert(!r.active() && !*r.caption());
+}
 } // namespace
 
 void testRadio() {
     using namespace radio;
     const int valid=loadEmbedded();
     assert(valid==ClipCount);
+    testAlerts();
     checkWords("ACA452",Call::Altitude,2500,
                {Clip::V0Altitude,Clip::V0D2,Clip::V0Thousand,Clip::V0Half,Clip::ACA452});
     checkWords("WJA217",Call::Speed,190,

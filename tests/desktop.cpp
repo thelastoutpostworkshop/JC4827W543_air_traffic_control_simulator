@@ -38,6 +38,8 @@ void testTraffic();
 void testRunway();
 void testWave();
 void testRadio();
+void testRush();
+void testSeparation();
 
 Action tap(Controls& ui,int x,int y=246) {
     const uint32_t now=ui.traffic.ms;
@@ -195,6 +197,92 @@ void testLiveRadio() {
     assert(!strcmp(ui.com.caption(),"LOW FUEL"));
 }
 
+void testAlerts() {
+    Controls ui;
+    tap(ui,16,14);
+    tap(ui,260);
+    assert(ui.com.muted);
+    auto drill=[&](int x,Drill mode) {
+        tap(ui,420,14);
+        assert(ui.drillPanel && !ui.radioPanel);
+        assert(tap(ui,x)==Action::Drill);
+        assert(!ui.drillPanel && ui.drill==mode && ui.com.muted);
+    };
+    auto silent=[&]() {
+        cue::Block block;
+        ui.com.render(block);
+        for (auto frame:block) assert(!frame.left && !frame.right);
+    };
+    drill(70,Drill::Crossing);
+    const Conflict& risk=ui.conflict;
+    assert(risk.kind==Risk::Traffic && !risk.urgent() && risk.seconds()==22);
+    ui.advance(11449);
+    assert(risk.seconds()==11 && !risk.urgent());
+    ui.com.say("ACA452",radio::Call::Inbound);
+    ui.advance(1);
+    assert(risk.seconds()==10 && risk.urgent() && !strcmp(ui.com.callsign(),"TOWER"));
+    silent();
+    const auto& a=ui.traffic.flights[Arrival];
+    ui.sample(true,int(a.pos.x),89,11450);
+    ui.sample(true,int(a.pos.x),180,11475);
+    assert(ui.dragging && risk.active());
+    assert(ui.sample(false,0,0,11500)==Action::Issued);
+    assert(!risk.active() && a.targetHeading==180 && strcmp(ui.com.callsign(),"TOWER"));
+    drill(70,Drill::Crossing);
+    ui.advance(21450);
+    assert(risk.kind==Risk::Traffic && !risk.etaMs && risk.urgent());
+    ui.advance(8000);
+    assert(!risk.active());
+
+    drill(205,Drill::Runway);
+    assert(ui.selected==Departure && risk.kind==Risk::Departure && risk.seconds()==12);
+    ui.advance(2000);
+    assert(risk.urgent() && !strcmp(ui.com.caption(),"RWY CONFLICT"));
+    silent();
+    assert(tap(ui,330)==Action::Cleared && risk.kind==Risk::Spacing);
+    assert(risk.gapMs==11000 && ui.showSpacing() && ui.traffic.occupant()==Departure);
+    silent();
+    tap(ui,355);
+    assert(!risk.active() && !ui.showSpacing() && ui.selected==Arrival);
+    assert(a.touchdownMs()==85000 && !strcmp(ui.com.callsign(),"POE348"));
+    ui.advance(23000);
+    assert(ui.traffic.flights[Overflight].lowFuel);
+    silent();
+    // The first warning has finished when the pilot reports ready.
+    // A new conflicting pair on the same runway should interrupt that call.
+    drill(205,Drill::Runway);
+    ui.advance(2000);
+    for (int i=0;i<220;++i) silent();
+    ui.advance(5300);
+    assert(!strcmp(ui.com.callsign(),"POE348"));
+    assert(tap(ui,330)==Action::Cleared && !strcmp(ui.com.callsign(),"TOWER"));
+    assert(risk.kind==Risk::Spacing);
+    drill(205,Drill::Runway);
+    tap(ui,165);
+    assert(!risk.active());
+    ui.advance(30000);
+    assert(tap(ui,330)==Action::Cleared && ui.traffic.occupant()==Departure);
+    for (int i=0;i<3400;++i) {
+        ui.advance(10);
+        assert(!risk.active());
+        silent();
+    }
+    assert(ui.traffic.flights[Overflight].stage==Stage::Landed);
+    drill(355,Drill::Practice);
+    assert(ui.selected==-1 && !ui.traffic.rush && !risk.active());
+    tap(ui,60);
+    tap(ui,250);
+    assert(a.stage==Stage::Final);
+    ui.advance(a.remainingMs-RunwayMs);
+    tap(ui,450);
+    tap(ui,240);
+    assert(!risk.active());
+    ui.advance(StepMs);
+    assert(risk.kind==Risk::Departure && tap(ui,345)==Action::None);
+    tap(ui,180);
+    assert(!risk.active());
+}
+
 void test(Screen screen) {
     testAudio();
     testWave();
@@ -202,6 +290,9 @@ void test(Screen screen) {
     testLiveRadio();
     testTraffic();
     testRunway();
+    testSeparation();
+    testRush();
+    testAlerts();
     testControls();
     for (Point target : Targets) {
         for (Box b : {SpeakerButton,PairButton,BackButton})
@@ -316,6 +407,18 @@ void test(Screen screen) {
     std::fill(panel.begin(),panel.end(),0);
     ui.cancel();
     checkFrame(false,false);
+    ui.startDrill(Drill::Crossing);
+    checkFrame(false,true);
+    runFor(31000);
+    ui.com.muted=true;
+    ui.startDrill(Drill::Runway);
+    checkFrame(false,true);
+    runFor(3000);
+    touch(320,Action::Cleared);
+    runFor(3000);
+    touch(340,Action::Cleared);
+    runFor(97000);
+    fprintf(stderr,"Passed separation, runway drill, muted alerts and full vs partial frames.\n");
     fprintf(stderr,"Passed WAV and radio tests, live heading readbacks, fuel, runway sequencing, hold, queues, audio, 15/30/60 FPS replay, forecasts, controls, close pair and 480 scene checks with partial redraw.\n");
 }
 
@@ -346,16 +449,17 @@ int main(int argc,char** argv) {
     }
     Controls ui;
     ui.reset(argc>1 && strcmp(argv[1],"--close-pair")==0);
-    unsigned ms; int selected,x,y;
+    unsigned ms,previous=0; int selected,x,y;
     std::vector<unsigned char> rgb8(Width*Height*3);
     while (scanf("%u%d%d%d",&ms,&selected,&x,&y)==4) {
-        if (selected < -1 || selected>8 || ms<ui.traffic.ms) return 1;
+        if (selected < -1 || selected>8 || ms<previous) return 1;
         // Run the same 10 ms mixer as I2S to time captions on the desktop.
-        for (unsigned i=ui.traffic.ms/10;ui.com.active() && i<ms/10;++i) {
+        for (unsigned i=previous/10;ui.com.active() && i<ms/10;++i) {
             cue::Block block;
             ui.com.render(block);
         }
-        ui.advance(ms-ui.traffic.ms);
+        ui.advance(ms-previous);
+        previous=ms;
         if (selected>=FlightCount) screen.testPattern(selected-FlightCount,165888,7602176);
         else {
             ui.selected=selected;

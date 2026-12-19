@@ -17,7 +17,7 @@ Color* allocateFrame() {
 void RadarApp::begin() {
     const uint32_t waiting=millis();
     while (!Serial && millis()-waiting<900) delay(10);
-    Serial.println("\n[atc] Port Alder / Loop 4 / atc-jc4827w543");
+    Serial.println("\n[atc] Port Alder / Loop 5 / atc-jc4827w543");
     if (!board::begin(ui_.com)) return;
 #if ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
     // A closed serial capture must never stall the display on USB backpressure.
@@ -35,7 +35,7 @@ void RadarApp::begin() {
     nextFrameUs_=micros()+FrameUs;
     ready_=true;
     board::acknowledge(); // One ready chime lets us check sound without a touch.
-    Serial.println("[atc] Tower online. Tap the speaker to adjust volume, mute or replay.");
+    Serial.println("[atc] Tower online. Tap Drills to start a crossing or runway exercise.");
 }
 
 void RadarApp::refresh(bool controls, bool hintOnly) {
@@ -141,6 +141,7 @@ void RadarApp::update() {
             // never gets applied to the time before the touch.
             const Flight* selected=ui_.selected<0 ? nullptr : &ui_.traffic.flights[ui_.selected];
             const bool returning=selected && selected->returning;
+            const Conflict before=ui_.conflict;
             const bool barChanged=ui_.advance(now-lastMs_);
             lastMs_=now;
             Action action=ignoreContact_?Action::None:ui_.sample(down,x,y,now);
@@ -154,6 +155,22 @@ void RadarApp::update() {
                 const bool hintOnly=action==Action::None && selected && !ui_.runwayChanged &&
                                     returning==selected->returning;
                 refresh(barChanged || action!=Action::None,hintOnly);
+            }
+            if (action==Action::Drill) {
+                closePair_=false;
+                Serial.printf("[drill] %s muted=%d\n",ui_.traffic.rush?"Runway":
+                    ui_.drill==Drill::Crossing?"Crossing":"Practice",int(ui_.com.muted));
+            }
+            const Conflict& c=ui_.conflict;
+            if (c.kind!=before.kind || c.urgent()!=before.urgent() || c.first!=before.first ||
+                c.second!=before.second || (action==Action::Drill && c.active())) {
+                if (c.active()) {
+                    Serial.printf("[conflict] %s %s %s/%s eta=%lu gap=%lu at=%d,%d muted=%d\n",
+                        c.kind==Risk::Traffic?"air":c.kind==Risk::Departure?"launch":"spacing",
+                        c.urgent()?"urgent":"advisory",ui_.traffic.flights[c.first].callsign,
+                        ui_.traffic.flights[c.second].callsign,(unsigned long)c.etaMs,
+                        (unsigned long)c.gapMs,int(c.point.x),int(c.point.y),int(ui_.com.muted));
+                } else Serial.println("[conflict] clear");
             }
             if (action==Action::Choose) Serial.printf("[touch] choose among %d flights\n",ui_.count);
             if (action==Action::Cleared) {

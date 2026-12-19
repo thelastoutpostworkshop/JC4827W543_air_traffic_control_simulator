@@ -12,9 +12,43 @@ Controls::Controls() {
 void Controls::reset(bool closePair) {
     cancel();
     selected=-1;
+    drill=Drill::Practice;
     com.clear();
     traffic.reset(closePair);
+    scan(true);
+    runwayChanged=true;
     layout();
+}
+
+void Controls::startDrill(Drill mode) {
+    reset();
+    drill=mode;
+    if (mode==Drill::Crossing) traffic.startCrossing();
+    if (mode==Drill::Runway) {
+        traffic.startRush();
+        selected=Departure;
+    }
+    scan(true);
+    layout();
+}
+
+void Controls::scan(bool force) {
+    // Reuse the projection between scans, but keep the countdown live.
+    uint32_t age=traffic.ms-projectedAt;
+    if (force || age>=250 || (encounter.etaMs && age>=encounter.etaMs)) {
+        encounter=predictSeparation(traffic);
+        projectedAt=traffic.ms;
+        age=0;
+    }
+    Encounter air=encounter;
+    if (air.etaMs) air.etaMs-=age;
+    const Conflict next=predictConflict(traffic,air,traffic.rush || selected==Departure);
+    const bool changed=next.kind!=conflict.kind || next.first!=conflict.first ||
+                       next.second!=conflict.second;
+    if (changed || next.seconds()!=conflict.seconds()) runwayChanged=true;
+    conflict=next;
+    com.alert(!next.urgent()?radio::Alert::None:
+              next.kind==Risk::Traffic?radio::Alert::Traffic:radio::Alert::Runway,changed);
 }
 
 void Controls::layout() {
@@ -22,14 +56,15 @@ void Controls::layout() {
     const bool showPath=selected>=0 && (traffic.flights[selected].airborne() ||
         traffic.flights[selected].stage==Stage::Takeoff || traffic.flights[selected].stage==Stage::Landing);
     if (showPath) Traffic::project(traffic.flights[selected],routeHeading(),path,PathSize);
-    placeLabels(traffic.flights,labels,path,showPath?PathSize:0);
+    placeLabels(traffic.flights,labels,path,showPath?PathSize:0,
+                conflict.active()?&conflict.point:nullptr);
 }
 
 void Controls::cancel() {
     edit=Field::None;
     count=repeat=0;
     held=canDrag=dragging=vectors=false;
-    radioPanel=speakerTap=false;
+    radioPanel=speakerTap=drillPanel=drillsTap=false;
 }
 
 bool Controls::advance(uint32_t deltaMs) {
@@ -38,6 +73,10 @@ bool Controls::advance(uint32_t deltaMs) {
     const bool returning=f && f->returning;
     const auto& a=traffic.flights[Arrival];
     const auto& d=traffic.flights[Departure];
+    const auto& other=traffic.flights[Overflight];
+    const Stage beforeOther=other.stage;
+    const bool otherFuel=other.lowFuel, spacing=traffic.needsSpacing();
+    const int otherSec=other.secondsLeft();
     const Stage beforeA=a.stage, beforeD=d.stage;
     const bool fuel=a.lowFuel;
     const uint32_t before=traffic.ms;
@@ -50,15 +89,20 @@ bool Controls::advance(uint32_t deltaMs) {
     };
     if (crossed(700) && a.stage==Stage::Approach) com.say(a.callsign,Call::Inbound);
     if (crossed(7300) && d.stage==Stage::Ready) com.say(d.callsign,Call::Ready);
-    if (crossed(15500)) com.say(traffic.flights[Overflight].callsign,Call::Contact);
+    if (!traffic.rush && crossed(15500)) com.say(other.callsign,Call::Contact);
+    if (!otherFuel && other.lowFuel) com.say(other.callsign,Call::LowFuel);
+    if (beforeOther!=other.stage && other.stage==Stage::Landed) com.say(other.callsign,Call::Vacated);
     if (!fuel && a.lowFuel) com.say(a.callsign,Call::LowFuel);
     if (beforeA==Stage::Holding && a.stage==Stage::Approach && !a.lowFuel)
         com.say(a.callsign,Call::Rejoin);
     if (beforeA!=a.stage && a.stage==Stage::Landed) com.say(a.callsign,Call::Vacated);
     if (beforeD==Stage::Waiting && d.stage==Stage::Ready) com.say(d.callsign,Call::Ready);
     if (beforeD==Stage::Takeoff && d.stage==Stage::Departed) com.say(d.callsign,Call::Airborne);
-    runwayChanged=beforeA!=a.stage || beforeD!=d.stage || fuel!=a.lowFuel || aSec!=a.secondsLeft() ||
+    runwayChanged=beforeOther!=other.stage || otherSec!=other.secondsLeft() ||
+        spacing!=traffic.needsSpacing() || otherFuel!=other.lowFuel ||
+        beforeA!=a.stage || beforeD!=d.stage || fuel!=a.lowFuel || aSec!=a.secondsLeft() ||
         dSec!=d.secondsLeft() || slot!=(a.stage==Stage::Final && a.remainingMs>=RunwayMs);
+    scan(spacing!=traffic.needsSpacing());
     if (!f) return runwayChanged;
     if (f->returning && !returning) {
         canDrag=dragging=false;
@@ -86,6 +130,7 @@ Action Controls::select(int id) {
     vectors=false;
     count=0;
     edit=Field::None;
+    scan();
     return id<0 ? Action::Changed : Action::Selected;
 }
 
@@ -95,6 +140,7 @@ Action Controls::issue() {
         edit==Field::Altitude ? draft : f.targetAltitude,
         edit==Field::Speed ? draft : f.targetSpeed);
     if (accepted) {
+        scan(true);
         if (edit==Field::Altitude) com.say(f.callsign,Call::Altitude,f.targetAltitude);
         else if (edit==Field::Speed) com.say(f.callsign,Call::Speed,f.targetSpeed);
         else com.say(f.callsign,Call::Heading,f.targetHeading);
@@ -111,7 +157,8 @@ Action Controls::runway(int x,int y) {
         return Action::Changed;
     }
     Clearance request;
-    if (stage==Stage::Approach && HoldButton.contains(x,y)) request=Clearance::Hold;
+    if (traffic.needsSpacing() && selected==Arrival && SpaceButton.contains(x,y)) request=Clearance::Hold;
+    else if (stage==Stage::Approach && HoldButton.contains(x,y)) request=Clearance::Hold;
     else if (stage==Stage::Approach && LandButton.contains(x,y)) request=Clearance::Land;
     else if (stage==Stage::Ready && WaitButton.contains(x,y)) request=Clearance::Wait;
     else if (stage==Stage::Ready && TakeoffButton.contains(x,y)) request=Clearance::Takeoff;
@@ -119,6 +166,7 @@ Action Controls::runway(int x,int y) {
         request=Clearance::Next;
     else return Action::None;
     if (!traffic.clear(selected,request)) return Action::None;
+    scan(true);
     const char* code=traffic.flights[selected].callsign;
     switch (request) {
         case Clearance::Hold:    com.say(code,Call::Hold); break;
@@ -144,7 +192,17 @@ Action Controls::press(int x,int y,uint32_t now) {
     if (x<0 || x>=Width || y<0 || y>=Height) return Action::None;
     if (y<MapTop) {
         speakerTap=x<135;
+        drillsTap=x>=DrillsX;
         return Action::None;
+    }
+    if (drillPanel) {
+        drillPanel=false;
+        if (CrossingButton.contains(x,y)) startDrill(Drill::Crossing);
+        else if (RunwayButton.contains(x,y)) startDrill(Drill::Runway);
+        else if (PracticeButton.contains(x,y)) startDrill(Drill::Practice);
+        else return Action::Changed;
+        held=true;
+        return Action::Drill;
     }
     if (radioPanel) {
         if (Quieter.contains(x,y)) com.volume=std::max(1,com.volume-1);
@@ -174,13 +232,20 @@ Action Controls::press(int x,int y,uint32_t now) {
         return Action::None;
     }
     if (y>=MapBottom) {
+        if (showSpacing()) {
+            if (SpaceButton.contains(x,y)) {
+                select(Arrival);
+                return runway(x,y);
+            }
+            return Action::None;
+        }
         if (selected<0) return select(x/(Width/FlightCount));
         if (x>=CloseX && vectors) {
             vectors=false;
             return Action::Changed;
         }
         if (x>=CloseX) return select(-1);
-        if (!vectors && selected!=Overflight) return runway(x,y);
+        if (!vectors && (selected!=Overflight || traffic.rush)) return runway(x,y);
         const auto& f=traffic.flights[selected];
         if (!f.canVector() || x<ValuesX) return Action::None;
         switch ((x-ValuesX)/ValueWidth) {
@@ -204,6 +269,7 @@ Action Controls::press(int x,int y,uint32_t now) {
     }
     if (count>1) {
         selected=-1;
+        scan();
         return Action::Choose;
     }
     int id=count ? options[0] : -1;
@@ -226,7 +292,14 @@ Action Controls::sample(bool down,int x,int y,uint32_t now) {
         repeat=0;
         if (speakerTap) {
             speakerTap=false;
+            drillPanel=false;
             radioPanel=!radioPanel;
+            return Action::Changed;
+        }
+        if (drillsTap) {
+            drillsTap=false;
+            radioPanel=false;
+            drillPanel=!drillPanel;
             return Action::Changed;
         }
         return dragging ? issue() : Action::None;
@@ -236,6 +309,7 @@ Action Controls::sample(bool down,int x,int y,uint32_t now) {
         return press(x,y,now);
     }
     if (x>=135 || y>=MapTop) speakerTap=false;
+    if (x<DrillsX || y>=MapTop) drillsTap=false;
     if (repeat) {
         if (!(repeat<0 ? Less : More).contains(x,y)) repeat=0;
         else if (int32_t(now-repeatAt)>=0) {

@@ -130,9 +130,9 @@ void Procedure::hold(Point from,float angle,int altitudeFt,int speedKt) {
     if (front<=back) add(length);
 }
 
-void Procedure::landing() {
+void Procedure::landing(bool secondStand) {
     begin(Kind::Landing,{Threshold,Runway,0,135},RunwayMs);
-    add(Roll);
+    add(secondStand?Roll-32:Roll);
     add(9*Pi/2,-Pi/2);
     add(14);
 }
@@ -161,14 +161,15 @@ Pose Procedure::sample(uint32_t tMs) const {
         return p;
     }
     if (kind_==Kind::Landing) {
+        const float roll=legs_[0].length;
         if (tMs<9000) {
             const float u=tMs/9000.f;
-            Pose p=along(Roll*u*(1.55f-0.55f*u));
+            Pose p=along(roll*u*(1.55f-0.55f*u));
             p.speedKt=int(roundf(135-115*u));
             return p;
         }
         const float u=(tMs-9000)/7000.f;
-        Pose p=along(Roll+(length_-Roll)*u*(1+u-u*u));
+        Pose p=along(roll+(length_-roll)*u*(1+u-u*u));
         p.speedKt=int(roundf(20*(1-u)));
         return p;
     }

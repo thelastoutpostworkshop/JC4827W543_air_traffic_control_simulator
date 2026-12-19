@@ -27,7 +27,7 @@ bool crosses(Pixel a,Pixel b,Pixel c,Pixel d) {
 }
 } // namespace
 
-void placeLabels(const Flight* flights, Box* labels, const Point* path, int count) {
+void placeLabels(const Flight* flights, Box* labels, const Point* path, int count, const Point* hazard) {
     // Give the stationary aircraft first choice, so passing labels can't
     // dislodge it. Break ties by anchor order instead of changing distance.
     constexpr int order[]={1,0,2};
@@ -60,6 +60,7 @@ void placeLabels(const Flight* flights, Box* labels, const Point* path, int coun
                         || intersects(c,d,box,2)) score+=8;
             }
             if (intersects({188,145},{296,97},box,7)) score+=2;
+            if (hazard && box.contains(int(hazard->x),int(hazard->y),15)) score+=20;
             // Prefer anchors that leave the selected route and its tip clear.
             for (int k=3;k<count;k+=4) {
                 if (box.contains(int(path[k].x),int(path[k].y),6)) score+=5;
