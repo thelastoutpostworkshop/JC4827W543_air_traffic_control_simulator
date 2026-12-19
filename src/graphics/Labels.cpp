@@ -1,4 +1,5 @@
 #include "Labels.h"
+#include "../simulation/Airfield.h"
 #include <algorithm>
 #include <cstdlib>
 #include <climits>
@@ -30,7 +31,7 @@ bool crosses(Pixel a,Pixel b,Pixel c,Pixel d) {
 } // namespace
 
 void arrangeLabels(const LabelTarget* targets,int size,Box* labels,LabelTrack* tracks,
-                   uint32_t ms,const Point* hazard,const Point* path,int count) {
+                   uint32_t ms,const Point* hazard,const Point* path,int count,bool lakeField) {
     constexpr Pixel anchors[]={{-110,16},{24,-43},{-43,-64},{-43,29},
                                {-110,-43},{24,16},{-110,-17},{24,-17}};
     constexpr int pad=21,space=4,warningPad=16;
@@ -59,6 +60,12 @@ void arrangeLabels(const LabelTarget* targets,int size,Box* labels,LabelTrack* t
                         std::clamp(y,MapTop+margin,MapBottom-H-margin),W,H};
             const Pixel end=center(b);
             if (hazard && b.contains(alert.x,alert.y,warningPad+buffer)) return;
+            if (lakeField) {
+                constexpr auto badge=lake::Badge;
+                if (b.x<badge.x+badge.w+buffer && b.x+W>badge.x-buffer &&
+                    b.y<badge.y+badge.h+buffer && b.y+H>badge.y-buffer) return;
+                if (b.contains(int(lake::Gate.x),int(lake::Gate.y),10+buffer)) return;
+            }
             int cost=preference;
             if (hidesTip(b)) cost+=50000;
             if (known) {
@@ -81,7 +88,10 @@ void arrangeLabels(const LabelTarget* targets,int size,Box* labels,LabelTrack* t
                 if (crosses(a,end,c,d) || intersects(a,end,placed,2)
                         || intersects(c,d,b,2)) cost+=80;
             }
-            if (intersects({188,145},{296,97},b,7)) cost+=35;
+            if (lakeField) {
+                constexpr Point start=lake::Threshold, end=lake::field(59,0);
+                if (intersects({int(start.x),int(start.y)},{int(end.x),int(end.y)},b,7)) cost+=35;
+            } else if (intersects({188,145},{296,97},b,7)) cost+=35;
             for (int k=3;k<count;k+=4)
                 if (b.contains(int(path[k].x),int(path[k].y),6)) cost+=12;
             if (b.x<75 && b.y<87) cost+=10;
@@ -116,6 +126,12 @@ void arrangeLabels(const LabelTarget* targets,int size,Box* labels,LabelTrack* t
             if (hazard) {
                 const int r=warningPad+buffer;
                 edges(alert.x-W-r,alert.x+r+1,alert.y-H-r,alert.y+r+1);
+            }
+            if (lakeField) {
+                constexpr auto b=lake::Badge;
+                edges(b.x-W-gap,b.x+b.w+gap,b.y-H-gap,b.y+b.h+gap);
+                const int r=10+buffer,x=int(lake::Gate.x),y=int(lake::Gate.y);
+                edges(x-W-r,x+r+1,y-H-r,y+r+1);
             }
         };
         if (known) {

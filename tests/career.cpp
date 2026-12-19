@@ -91,14 +91,29 @@ void screenFlow() {
     advance(1200);
     assert(touch(NowButton)==Action::ShiftOrder); // ACA452
     advance(20000);
+    assert(ui.shift.passWait() && touch(NowButton)==Action::None);
+    touch({140,0,215,30});
+    touch(ForecastButton);
+    assert(ui.weatherAhead && ui.shift.passWait()==10390);
+    touch(WeatherButton);
+    assert(!ui.weather && !ui.weatherAhead);
+    touch({430,220,50,52});
+    assert(!ui.weatherPanel && touch(NowButton)==Action::None);
+    touch({140,0,215,30});
+    touch(WeatherButton);
+    touch({430,220,50,52});
+    assert(ui.weather && !ui.weatherPanel);
+    advance(11000);
     assert(touch(NowButton)==Action::ShiftOrder); // JBU624
-    advance(53800);
+    advance(42800);
     assert(ui.shift.focus==FuelFlight);
     assert(touch(NowButton)==Action::ShiftOrder); // UAL385
     assert(touch(PlanButton)==Action::ShiftOrder); // POE348
     advance(42000);
+    assert(ui.shift.passWait() && touch(NowButton)==Action::None);
+    advance(12000);
     assert(touch(NowButton)==Action::ShiftOrder); // DAL790
-    advance(30000);
+    advance(18000);
     assert(touch(PlanButton)==Action::ShiftOrder); // AAL785
     advance(33000);
     assert(ui.shift.finished() && ui.shift.score()==700 && ui.personalBest);

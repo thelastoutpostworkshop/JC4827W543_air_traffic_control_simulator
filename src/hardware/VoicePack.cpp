@@ -7,7 +7,7 @@
 namespace board {
 void loadVoicePack(const radio::Asset* assets,radio::Wave* waves,size_t count) {
     constexpr int clk=12, miso=13, mosi=11, cs=10;
-    constexpr size_t budget=3*1024*1024, maxFile=256*1024;
+    constexpr size_t budget=4*1024*1024, maxFile=256*1024;
     SPIClass card(HSPI); // The QSPI display uses the other SPI host.
     pinMode(cs,OUTPUT);
     digitalWrite(cs,HIGH);

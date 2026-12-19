@@ -1,4 +1,5 @@
 #include "Weather.h"
+#include "../simulation/Airfield.h"
 #include <algorithm>
 #include <cmath>
 
@@ -10,10 +11,12 @@ constexpr uint32_t DriftMs=390;
 constexpr int Span=660;
 constexpr int Orange=7;
 
-int leftEdge(int id,uint32_t tick) {
+int leftEdge(int id,uint32_t tick,int scenario) {
     constexpr int origin[]={389,127,576};
+    constexpr int lake[]={226,395,461};
     constexpr int margin=(Span-Width)/2;
-    return (origin[id]+Span+margin-int(tick%Span))%Span-margin-W/2;
+    const int start=scenario>=2?lake[id]:origin[id];
+    return (start+Span+margin-int(tick%Span))%Span-margin-W/2;
 }
 
 // A small grid of smooth reflectivity samples for each moving storm.
@@ -116,28 +119,45 @@ uint32_t Weather::scanTick(int id,uint32_t time) {
     return (time+id*(DriftMs/Count))/DriftMs;
 }
 
-Weather::Cell Weather::locate(int id,uint32_t tick,int left) {
+Weather::Cell Weather::locate(int id,uint32_t tick,int left,int scenario) {
     constexpr int latitude[]={129,102,156};
+    // Storms track along the high ground on either side of Lake Haven.
+    // After dark the trailing cell also sweeps the mountain pass.
+    const int valley[]={90,171,scenario==3?81:166};
     const int cx=left+W/2;
-    const int top=latitude[id]+(cx-240)/5-H/2+samples().sway[id][tick%160];
+    int top=(scenario>=2?valley[id]:latitude[id])+(cx-240)/5-H/2+samples().sway[id][tick%160];
+    // The northern cells round the ridge before spilling into the gap.
+    if (scenario>=2 && (id==0 || (scenario==3 && id==2)))
+        top-=std::clamp((cx-188)*3,0,52);
     const int growth=samples().growth[id][tick%120];
     return {left,top,growth,tick};
 }
 
-bool Weather::stormAt(Point p,uint32_t time) {
+bool Weather::stormAt(Point p,uint32_t time,int scenario) {
     const int x=int(roundf(p.x)),y=int(roundf(p.y));
     if (x<0 || x>=Width || y<MapTop || y>=MapBottom) return false;
     for (int i=0;i<Count;++i) {
         const uint32_t tick=scanTick(i,time);
-        const int left=leftEdge(i,tick);
+        const int left=leftEdge(i,tick,scenario);
         if (x<left || x>=left+W) continue;
-        const Cell c=locate(i,tick,left);
+        const Cell c=locate(i,tick,left,scenario);
         if (y>=c.y && y<c.y+H && samples().level(i,x-c.x,y-c.y,c.growth)>=Orange) return true;
     }
     return false;
 }
 
-void Weather::update(uint32_t time,bool enabled,Damage& restore) {
+uint32_t Weather::passOpens(uint32_t time,int scenario) {
+    if (scenario<2) return time;
+    // Cells update in turn. The first clear scan is shared by the countdown,
+    // the clearance interlock and the radar, even if the overlay is hidden.
+    constexpr uint32_t scan=DriftMs/Count;
+    uint32_t at=time;
+    while (at-time<ForecastMs && stormAt(lake::Gate,at,scenario))
+        at+=scan-at%scan;
+    return at;
+}
+
+void Weather::update(uint32_t time,bool enabled,Damage& restore,int scenario) {
     if (!enabled && !visible) return;
     auto mark=[&](const Cell& c) {
         const int x0=std::max(c.x,0),x1=std::min(c.x+W,Width);
@@ -147,13 +167,14 @@ void Weather::update(uint32_t time,bool enabled,Damage& restore) {
     for (int i=0;i<Count;++i) {
         Cell& c=cells[i];
         const uint32_t tick=scanTick(i,time);
-        if (visible==enabled && c.tick==tick) continue;
+        if (visible==enabled && c.tick==tick && sector==scenario) continue;
         if (visible) mark(c);
         if (!enabled) continue;
-        c=locate(i,tick,leftEdge(i,tick));
+        c=locate(i,tick,leftEdge(i,tick,scenario),scenario);
         mark(c);
     }
     visible=enabled;
+    sector=scenario;
 }
 
 void Weather::compose(Color* frame,Box b) const {

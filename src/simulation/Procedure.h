@@ -15,25 +15,29 @@ struct Pose {
 class Procedure {
 public:
     uint32_t durationMs=0;
-    void approach(Point from,float angle,int altitudeFt,int speedKt);
-    void hold(Point from,float angle,int altitudeFt,int speedKt);
-    void landing(bool secondStand=false);
-    void takeoff();
+    void approach(Point from,float angle,int altitudeFt,int speedKt,bool lake=false);
+    void lakeDownwind(uint32_t duration,int altitudeFt,int speedKt);
+    void hold(Point from,float angle,int altitudeFt,int speedKt,bool lake=false);
+    void landing(bool secondStand=false,bool lake=false);
+    void takeoff(bool lake=false);
+    bool onFinal(uint32_t tMs) const;
     Pose sample(uint32_t tMs) const;
 
 private:
-    enum class Kind { Approach, Hold, Landing, Takeoff };
+    enum class Kind : uint8_t { Approach, Hold, Landing, Takeoff };
     struct Leg {
         Point start;
         float angle, length, turn, radius;
     };
     Kind kind_{};
+    bool lake_=false;
     Pose initial_{};
     Leg legs_[4]{};
     int count_=0;
     float length_=0;
     void begin(Kind kind,Pose pose,uint32_t duration);
     void add(float length,float turn=0);
+    float approachDistance(float t) const;
     Pose along(float distance) const;
 };
 } // namespace atc

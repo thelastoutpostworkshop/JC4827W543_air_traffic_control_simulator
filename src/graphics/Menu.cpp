@@ -103,7 +103,7 @@ void drawMenu(Canvas& g,const Controls& ui) {
         const Box b=i?LakeTab:PortTab;
         const bool active=ui.choice/2==i;
         g.rect({b.x,109,b.w,40},active?slate:navy);
-        center(g,b,135,airportName(2*i),Font::Title,active?white:soft);
+        center(g,b,135,i?"Lake Haven    /    12":"Port Alder    /    07",Font::Title,active?white:soft);
         if (active) g.rect({b.x+10,146,b.w-20,3},cyan);
     }
     shiftTile(g,DayButton,ui,ui.choice/2*2);

@@ -1,4 +1,5 @@
 #include "ShiftView.h"
+#include "../simulation/Airfield.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -16,16 +17,35 @@ void center(Canvas& g,Box b,int baseline,const char* text,Font font,Color color)
 void clockText(char* text,size_t size,uint32_t time) {
     snprintf(text,size,"%u:%02u",unsigned(time/60000),unsigned(time/1000%60));
 }
-const char* status(const ShiftFlight& f) {
+const char* status(const ShiftFlight& f,bool lake) {
     switch (f.state) {
         case State::Ready: return "Ready";
         case State::Queued: return "Queued";
         case State::Inbound: return f.lowFuel?"Low fuel":"Inbound";
         case State::Cleared: return "Cleared";
-        case State::Rolling: return "On 07";
+        case State::Rolling: return lake?"On 12":"On 07";
         default: return "";
     }
 }
+void passMarker(Canvas& g,const Shift& s) {
+    const int wait=seconds(s.passWait());
+    const Color ink=wait?amber:cyan;
+    constexpr Point p=lake::Gate;
+    char text[20]="PASS";
+    if (wait) snprintf(text,sizeof(text),"PASS  %ds",wait);
+    const Box badge=lake::Badge;
+    g.roundRect(badge,5,ink);
+    g.roundRect({badge.x+1,badge.y+1,badge.w-2,badge.h-2},4,wait?rgb(0x502d21):navy);
+    center(g,badge,badge.y+14,text,Font::Small,ink);
+    g.line(p.x,badge.y+badge.h,p.x,p.y-7,ink,1.5f);
+    g.dot(p.x,p.y,8,navy);
+    g.circle(p.x,p.y,7,ink,2);
+    if (wait) {
+        g.line(p.x-3,p.y-3,p.x+3,p.y+3,amber,2);
+        g.line(p.x-3,p.y+3,p.x+3,p.y-3,amber,2);
+    } else g.dot(p.x,p.y,2,ink);
+}
+
 void track(Canvas& g,const Controls& ui,int i) {
     const Shift& s=ui.shift;
     const auto& f=s.flights[i];
@@ -63,7 +83,7 @@ void track(Canvas& g,const Controls& ui,int i) {
     else if (f.lowFuel) snprintf(info,sizeof(info),"LOW FUEL");
     else {
         const uint32_t end=f.state==State::Rolling?f.entered+RunwayMs:f.due;
-        snprintf(info,sizeof(info),"%s %ds",f.state==State::Inbound?"ETA":status(f),seconds(end-s.ms));
+        snprintf(info,sizeof(info),"%s %ds",f.state==State::Inbound?"ETA":status(f,s.atLake()),seconds(end-s.ms));
     }
     g.text(b.x+8,b.y+29,info,Font::Small,f.lowFuel?amber:f.needsOrder()?white:soft);
 }
@@ -90,7 +110,7 @@ void shiftHeader(Canvas& g,const Shift& s) {
         return;
     }
     const int busy=s.occupant();
-    g.text(196,13,"RWY 07",Font::Bold,busy>=0?amber:white);
+    g.text(196,13,s.atLake()?"RWY 12":"RWY 07",Font::Bold,busy>=0?amber:white);
     if (busy>=0) snprintf(line,sizeof(line),"%s %ds",s.booking(busy).code,
                           seconds(s.flights[busy].entered+RunwayMs-s.ms));
     else snprintf(line,sizeof(line),"OPEN");
@@ -122,6 +142,7 @@ void shiftMap(Canvas& g,const Controls& ui) {
             g.circle(start.x,start.y,3.5f,cyan,1.5f);
         }
     }
+    if (s.atLake()) passMarker(g,s);
     if (c.active()) {
         const auto p=c.point;
         const Color tint=c.urgent()?red:amber;
@@ -185,7 +206,7 @@ void shiftBar(Canvas& g,const Shift& s) {
     g.rect({0,220,Width,2},f.lowFuel?amber:cyan);
     g.text(10,243,s.booking(id).code,Font::Title,white);
     if (f.arriving()) snprintf(line,sizeof(line),"%s %ds",f.state==State::Cleared?"Land":"ETA",seconds(f.due-s.ms));
-    else snprintf(line,sizeof(line),"%s",status(f));
+    else snprintf(line,sizeof(line),"%s",status(f,s.atLake()));
     g.text(10,260,line,Font::Body,f.lowFuel?amber:soft);
     if (f.state==State::Ready) {
         const uint32_t slot=s.slot(id);
@@ -198,7 +219,7 @@ void shiftBar(Canvas& g,const Shift& s) {
             queue=line;
         } else if (slot) clockText(time,sizeof(time),slot);
         buttonText(PlanButton,"Queue",queue?queue:time,enabled,queue!=nullptr);
-        buttonText(NowButton,"Take off",reason?reason:risky?"Forces a hold":"Runway 07",
+        buttonText(NowButton,"Take off",reason?reason:risky?"Forces a hold":s.atLake()?"Runway 12":"Runway 07",
                    risky?rgb(0x773e28):enabled,reason!=nullptr);
     } else if (f.arriving()) {
         const char* reason=s.blocked(id,Order::Hold);
@@ -206,6 +227,10 @@ void shiftBar(Canvas& g,const Shift& s) {
         clockText(time,sizeof(time),f.due);
         const auto* blocked=s.blocked(id,Order::Land);
         const bool cleared=f.state==State::Cleared;
+        if (!cleared && s.passWait() && (id!=FuelFlight || s.ms>=FuelAt)) {
+            snprintf(line,sizeof(line),"PASS opens in %ds",seconds(s.passWait()));
+            blocked=line;
+        }
         buttonText(NowButton,cleared?"Cleared":"Land",blocked && !cleared?blocked:time,enabled,
                    blocked!=nullptr);
     } else {

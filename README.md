@@ -1,6 +1,6 @@
 # Tower Control
 
-Run the tower at Port Alder or Lake Haven on the 480 × 272 **JC4827W543**. Choose an airport, tap **Day shift** or **Night shift**, then **Start shift**. Seven flights share runway 07 for three minutes. The simulator runs offline with built-in voices.
+Run the tower at Port Alder or Lake Haven on the 480 × 272 **JC4827W543**. Choose an airport, tap **Day shift** or **Night shift**, then **Start shift**. Seven flights share one runway for three minutes. Port Alder uses coastal runway 07. Lake Haven uses runway 12 through a mountain pass. The simulator runs offline with built-in voices.
 
 | Choose a shift | Lake Haven at night |
 | --- | --- |
@@ -17,7 +17,27 @@ For a first game, try [Port Alder by day](#play-a-three-minute-shift). For free 
 | Lake Haven | Day | Queue WJA217, then clear ACA452 before 0:13. | Queue AAL785 ahead of DAL790. |
 | Lake Haven | Night | Queue WJA217, then clear ACA452 before 0:12. | UAL385 calls at 1:15 with just 11 seconds left. |
 
-For a perfect Lake Haven night shift, queue WJA217 immediately and clear ACA452. Clear JBU624 at **0:20**. Clear UAL385 at **1:15** and queue POE348. Clear DAL790 at **1:56** and queue AAL785 at **2:26**. The runway clears at **2:53**.
+### Lake Haven and the mountain pass
+
+Lake Haven arrivals follow the valley east of the marked ridge, turn through **PASS** and fly southeast to runway 12. Once an arrival passes the marker, **Hold** is unavailable and conflicting takeoffs are blocked. You can still clear the arrival to land. The low-fuel flight cannot hold at any time.
+
+| Day approach | Storm over PASS |
+| --- | --- |
+| ![An arrival turns toward the runway through the mountain gap](docs/lake-day.png) | ![Amber PASS countdown and disabled landing clearance for JBU624](docs/lake-pass.png) |
+
+When the storm core covers the marker, **PASS** turns amber and shows the seconds until it reopens. This pauses new landing clearances. Existing clearances stand and queued departures can still use the runway. The timer follows live weather even if you hide WX or preview the next 30 seconds. Wait for cyan before tapping **Land**. Pressing **Hold** adds a full 25-second circuit.
+
+For a perfect Lake Haven night shift, try this sequence.
+
+| Shift clock | Instruction |
+| --- | --- |
+| 0:00 | Tap **Queue** for WJA217, then **Land** for ACA452 before 0:12. You can act while the pilots are speaking. |
+| 0:20 | JBU624 calls during the storm. Wait for the pass to reopen around **0:32**, then tap **Land**. |
+| 1:15 | Clear low-fuel UAL385 first. Queue POE348. |
+| 1:56 | DAL790 calls during the second storm. Tap **Land** when the pass reopens around **2:09**. |
+| 2:26 | Queue AAL785. Runway 12 clears at 2:53 and the report appears at 3:00. |
+
+The daytime shift has the same first closure and a clear pass for DAL790. Each airport and shift keeps its own best score.
 
 ## Career and instant replay
 
@@ -64,7 +84,7 @@ Tap **WX** at the top to open the legend and weather controls. If a warning repl
 | --- | --- |
 | ![Live radar over the bay](docs/weather.png) | ![The storm moves over runway 07 in the 30-second forecast](docs/forecast.png) |
 
-These two desktop renders show the same aircraft positions. Weather affects flight decisions in **Divert** and **Mayday**. Practice, Crossing, Runway and the scored shift keep their original rules.
+These two desktop renders show the same aircraft positions. Weather affects flight decisions in **Divert**, **Mayday** and [Lake Haven shifts](#lake-haven-and-the-mountain-pass). Practice, Crossing, Runway and Port Alder shifts keep their original rules.
 
 ## Divert an arrival around a storm
 
@@ -156,9 +176,9 @@ Volume starts at 60% after a reboot. In the six-call queue, newer changes to the
 
 ### Optional microSD voices
 
-All 70 standard clips are embedded in flash. To use the higher-resolution version, unzip [PortAlder-HD.zip](extras/PortAlder-HD.zip) to the root of a microSD card so the first file is at `/PortAlder/ACA452.wav`. Insert the card with power off and restart. The loader reads the files into PSRAM at startup. Older cards still work. The firmware supplies built-in clips for any missing or invalid files, including the new emergency calls.
+All 75 standard clips are embedded in flash. To use the higher-resolution version, unzip [PortAlder-HD.zip](extras/PortAlder-HD.zip) to the root of a microSD card so the first file is at `/PortAlder/ACA452.wav`. Both airports use this folder. Insert the card with power off and restart. The loader reads the files into PSRAM at startup. Older cards still work. The firmware supplies built-in clips for any missing or invalid files, including the five Lake Haven runway 12 calls.
 
-For custom recordings, preserve the filenames and the meaning of each fragment. Use mono PCM WAV, 8 or 16 bits, at 8, 12, 16 or 24 kHz. Each file may be up to 5 seconds and 256 KiB. The loader accepts up to 3 MiB total. The optional pack uses 24 kHz 16-bit samples. The embedded pack uses 8 kHz 8-bit samples.
+For custom recordings, preserve the filenames and the meaning of each fragment. Use mono PCM WAV, 8 or 16 bits, at 8, 12, 16 or 24 kHz. Each file may be up to 5 seconds and 256 KiB. The loader accepts up to 4 MiB total. The optional pack uses 24 kHz 16-bit samples. The embedded pack uses 8 kHz 8-bit samples.
 
 ## Try the demo
 

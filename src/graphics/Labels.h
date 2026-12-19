@@ -19,7 +19,8 @@ struct LabelTarget {
 };
 
 void arrangeLabels(const LabelTarget* targets,int size,Box* labels,LabelTrack* tracks,
-                   uint32_t ms,const Point* hazard,const Point* path=nullptr,int count=0);
+                   uint32_t ms,const Point* hazard,const Point* path=nullptr,int count=0,
+                   bool lakeField=false);
 
 // Both arrays have FlightCount entries. Use the same boxes for drawing and taps.
 void placeLabels(const Flight* flights, Box* labels, const Point* path=nullptr, int count=0,

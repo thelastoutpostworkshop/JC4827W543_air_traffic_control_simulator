@@ -11,7 +11,7 @@ using namespace radio;
 // Tag the expected fragments with increasing levels. A complete flat block
 // identifies a fragment in the rendered audio, independently of its caption.
 template<size_t Count>
-void checkWords(const char* code,Call kind,int value,const Clip (&expected)[Count]) {
+void checkWords(const char* code,Call kind,int value,const Clip (&expected)[Count],bool lake=false) {
     uint8_t tags[Count][240]; // 30 ms each
     std::fill_n(waves,ClipCount,Wave{});
     for (size_t i=0;i<Count;++i) {
@@ -19,6 +19,7 @@ void checkWords(const char* code,Call kind,int value,const Clip (&expected)[Coun
         waves[int(expected[i])]={tags[i],240,8000,8};
     }
     Radio r;
+    r.lake=lake;
     r.say(code,kind,value);
     int previous=0,words=0;
     for (int i=0;r.active() && i<200;++i) {
@@ -52,6 +53,46 @@ int finish(Radio& r) {
     assert(r.revision!=revision && peak<32767);
     assert(r.muted ? peak==0 : peak>0);
     return peak;
+}
+
+void testLakeHaven() {
+    checkWords("ACA452",Call::Inbound,0,{Clip::ACA452,Clip::LakeInbound},true);
+    checkWords("WJA217",Call::Ready,0,{Clip::WJA217,Clip::LakeReady},true);
+    checkWords("UAL385",Call::Land,0,{Clip::LakeLand,Clip::UAL385},true);
+    checkWords("AAL785",Call::Wait,0,{Clip::LakeWait,Clip::AAL785},true);
+    checkWords("POE348",Call::Takeoff,0,{Clip::LakeTakeoff,Clip::POE348},true);
+    checkWords("ACA452",Call::Inbound,0,{Clip::ACA452,Clip::Inbound});
+    checkWords("WJA217",Call::Ready,0,{Clip::WJA217,Clip::Ready});
+    checkWords("UAL385",Call::Land,0,{Clip::Land,Clip::UAL385});
+    checkWords("AAL785",Call::Wait,0,{Clip::Wait,Clip::AAL785});
+    checkWords("POE348",Call::Takeoff,0,{Clip::Takeoff,Clip::POE348});
+
+    Radio r;
+    r.lake=true;
+    r.muted=true;
+    r.say("WJA217",Call::Ready);
+    r.say("ACA452",Call::Inbound);
+    r.alert(Alert::Runway);
+    finish(r);
+    assert(!std::strcmp(r.caption(),"Ready on 12"));
+    finish(r);
+    assert(!std::strcmp(r.caption(),"Request RWY 12"));
+    finish(r);
+    r.say("WJA217",Call::Wait);
+    r.say("ACA452",Call::Land);
+    assert(!std::strcmp(r.caption(),"Hold short 12"));
+    finish(r);
+    assert(!std::strcmp(r.caption(),"Cleared on 12"));
+    finish(r);
+    r.say("WJA217",Call::Takeoff);
+    finish(r);
+    r.replay();
+    assert(!std::strcmp(r.caption(),"Takeoff 12"));
+    // Returning to practice must clear the Lake Haven queue and airport.
+    r.clear();
+    assert(!r.lake && r.muted);
+    r.say("WJA217",Call::Ready);
+    assert(!std::strcmp(r.caption(),"Ready on 07"));
 }
 
 void testSquelch() {
@@ -201,6 +242,7 @@ void testRadio() {
     using namespace radio;
     const int valid=loadEmbedded();
     assert(valid==ClipCount);
+    testLakeHaven();
     testSquelch();
     testAlerts();
     testMayday();

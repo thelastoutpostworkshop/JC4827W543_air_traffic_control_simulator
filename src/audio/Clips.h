@@ -73,6 +73,11 @@ enum class Clip : uint8_t {
     Mayday,
     PriorityRequest,
     PriorityLand,
+    LakeInbound,
+    LakeReady,
+    LakeLand,
+    LakeWait,
+    LakeTakeoff,
     Count
 };
 constexpr int ClipCount=int(Clip::Count);

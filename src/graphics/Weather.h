@@ -8,10 +8,12 @@ constexpr uint32_t ForecastMs=30000;
 // at that future instant use exactly the same storm positions and intensity.
 class Weather {
 public:
-    void update(uint32_t time,bool enabled,Damage& restore);
+    void update(uint32_t time,bool enabled,Damage& restore,int scenario=0);
     void compose(Color* frame,Box restored) const;
     // Orange and red returns at the nearest map pixel, even with WX hidden.
-    static bool stormAt(Point p,uint32_t time);
+    static bool stormAt(Point p,uint32_t time,int scenario=0);
+    // First clear scan at the pass, or the current time when already clear.
+    static uint32_t passOpens(uint32_t time,int scenario);
 
 private:
     static constexpr int Count=3;
@@ -20,8 +22,9 @@ private:
         uint32_t tick=0;
     };
     static uint32_t scanTick(int id,uint32_t time);
-    static Cell locate(int id,uint32_t tick,int left);
+    static Cell locate(int id,uint32_t tick,int left,int scenario);
     Cell cells[Count]{};
     bool visible=false;
+    int sector=0;
 };
 } // namespace atc

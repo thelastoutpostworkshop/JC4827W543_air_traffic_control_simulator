@@ -15,6 +15,7 @@ int loadEmbedded() {
 }
 
 void Radio::clear() {
+    lake=false;
     speaking_=haveLast_=false;
     hazard_=Alert::None;
     warning_=false;
@@ -150,14 +151,14 @@ void Radio::start(Message m) {
     const bool request=isRequest(m.kind) || m.kind==Call::LowFuel || m.kind==Call::Mayday;
     if (request) append(m.who);
     switch (m.kind) {
-        case Call::Inbound: fixed(Clip::Inbound,"Request landing"); break;
-        case Call::Ready:   fixed(Clip::Ready,"Ready on 07"); break;
+        case Call::Inbound: fixed(lake?Clip::LakeInbound:Clip::Inbound,lake?"Request RWY 12":"Request landing"); break;
+        case Call::Ready:   fixed(lake?Clip::LakeReady:Clip::Ready,lake?"Ready on 12":"Ready on 07"); break;
         case Call::Hold:    fixed(Clip::Hold,"Entering hold"); break;
         case Call::Rejoin:  fixed(Clip::Rejoin,"Back inbound"); break;
-        case Call::Land:    fixed(Clip::Land,"Cleared to land"); break;
+        case Call::Land:    fixed(lake?Clip::LakeLand:Clip::Land,lake?"Cleared on 12":"Cleared to land"); break;
         case Call::Vacated: fixed(Clip::Vacated,"Runway clear"); break;
-        case Call::Wait:    fixed(Clip::Wait,"Holding short"); break;
-        case Call::Takeoff: fixed(Clip::Takeoff,"Takeoff 07"); break;
+        case Call::Wait:    fixed(lake?Clip::LakeWait:Clip::Wait,lake?"Hold short 12":"Holding short"); break;
+        case Call::Takeoff: fixed(lake?Clip::LakeTakeoff:Clip::Takeoff,lake?"Takeoff 12":"Takeoff 07"); break;
         case Call::Airborne:fixed(Clip::Airborne,"Airborne"); break;
         case Call::LowFuel: fixed(Clip::LowFuel,"LOW FUEL"); break;
         case Call::Contact: fixed(Clip::Contact,"Crossing"); break;

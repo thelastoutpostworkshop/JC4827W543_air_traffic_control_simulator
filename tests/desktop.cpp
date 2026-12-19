@@ -315,6 +315,7 @@ void test(Screen screen) {
     testTimetables();
     testRecording();
     testCareer();
+    fprintf(stderr,"Passed Lake Haven runway 12, PASS timing, weather interlocks and radio.\n");
     fprintf(stderr,"Passed airport menus, four shift schedules, career saves and instant replays.\n");
     fprintf(stderr,"Passed Mayday priority, runway inspection, reopening and emergency replay.\n");
     fprintf(stderr,"Passed diversion entry, BAY vectors, terrain, storm timing, separation and replay.\n");

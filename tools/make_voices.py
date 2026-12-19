@@ -1,4 +1,4 @@
-"""Generate the built-in Port Alder radio bank and optional microSD pack.
+"""Generate the built-in Port Alder and Lake Haven voices and optional microSD pack.
 
 Use kokoro-onnx 0.6.1 plus the v1.0 int8 ONNX model and voices file from
 https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0
@@ -53,6 +53,12 @@ LINES["RunwayAlert"] = (3, "Runway conflict!")
 LINES["Mayday"] = (2, "Mayday!")
 LINES["PriorityRequest"] = (2, "Request priority landing.")
 LINES["PriorityLand"] = (2, "Cleared to land, zero seven.")
+# Append Lake Haven phrases so existing cards and the original clip IDs remain valid.
+LINES["LakeInbound"] = (0, "Lake Haven tower, requesting landing, runway one two.")
+LINES["LakeReady"] = (1, "Ready for departure, runway one two.")
+LINES["LakeLand"] = (0, "Cleared to land, runway one two.")
+LINES["LakeWait"] = (1, "Holding short of runway one two.")
+LINES["LakeTakeoff"] = (1, "Cleared for takeoff, runway one two.")
 
 
 def process(samples):
@@ -126,8 +132,8 @@ def main():
             lines[-1] += ";"
             names.append(f'    {{"{name}", reinterpret_cast<const uint8_t*>(clip{name}), sizeof(clip{name})-1}},')
     lines += ['const Asset assets[ClipCount] = {', *names, '};', '} // namespace radio']
-    if hd_total > 3 * 1024 * 1024:
-        raise ValueError("HD clips exceed the 3 MiB voice pack budget")
+    if hd_total > 4 * 1024 * 1024:
+        raise ValueError("HD clips exceed the 4 MiB voice pack budget")
     temporary.replace(pack)
     print(f"{len(names)} clips, {total} bytes in flash, {hd_total} bytes in PSRAM for HD")
     (SRC / "Clips.cpp").write_text("\n".join(lines)+"\n", encoding="ascii")

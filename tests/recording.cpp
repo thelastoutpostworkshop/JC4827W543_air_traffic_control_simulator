@@ -8,6 +8,7 @@ using namespace atc;
 namespace {
 void compare(const Shift& live,const Shift& replay) {
     assert(live.scenario==replay.scenario && live.ms==replay.ms);
+    assert(live.passWait()==replay.passWait());
     assert(live.score()==replay.score() && live.completed==replay.completed);
     assert(live.delaySeconds==replay.delaySeconds && live.conflicts==replay.conflicts);
     assert(!std::strcmp(live.headline(),replay.headline()));

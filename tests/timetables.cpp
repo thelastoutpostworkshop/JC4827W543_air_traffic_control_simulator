@@ -1,4 +1,5 @@
 #include "../src/gameplay/Shift.h"
+#include "../src/simulation/Airfield.h"
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -41,7 +42,8 @@ void perfect(int scenario,uint32_t fps,bool queue) {
                     } else if (s.ms>=b.contact && s.ms+BookingLeadMs<b.target)
                         assert(s.blocked(i,Order::Queue));
                 } else if (s.ms==target) assert(s.issue(i,Order::Takeoff,com));
-            } else if (s.ms==(i==FuelFlight?FuelAt:b.contact)+2000)
+            } else if (s.ms>=((i==FuelFlight?FuelAt:b.contact)+2000) &&
+                       f.state==State::Inbound && !s.passWait())
                 assert(s.issue(i,Order::Land,com));
 
             if (time>=target) {
@@ -85,6 +87,37 @@ void priority(int scenario) {
     s.advance(ShiftMs,com);
     assert(s.finished() && s.score()==0);
 }
+
+void mountainPass(int scenario) {
+    Shift s;
+    radio::Radio com;
+    s.start(com,scenario);
+    assert(com.lake && !std::strcmp(s.runway(),"12"));
+    assert(s.warning.point.x==lake::Threshold.x && s.warning.point.y==lake::Threshold.y);
+    assert(!s.onFinal(1) && !s.blocked(1,Order::Hold));
+    s.advance(8000,com);
+    assert(s.onFinal(1) && s.blocked(1,Order::Hold) && s.blocked(0,Order::Takeoff));
+    assert(s.issue(0,Order::Queue,com) && s.issue(1,Order::Land,com));
+    s.advance(19889-s.ms,com);
+    assert(!s.passWait());
+    s.advance(1,com);
+    assert(s.passWait()==11700);
+    s.advance(31589-s.ms,com);
+    assert(s.passWait()==1 && s.occupant()==0);
+    assert(!s.issue(2,Order::Land,com) && s.flights[2].state==State::Inbound);
+    s.advance(1,com);
+    assert(!s.passWait() && s.issue(2,Order::Land,com));
+    s.advance(114790-s.ms,com);
+    assert(s.passWait()==(scenario==3?13650u:0u));
+    s.advance(128439-s.ms,com);
+    assert(bool(s.blocked(5,Order::Land))==(scenario==3));
+    s.advance(1,com);
+    assert(s.issue(5,Order::Land,com));
+    s.start(com,0);
+    assert(!com.lake && !std::strcmp(s.runway(),"07") && !s.passWait());
+    s.advance(25000,com);
+    assert(!s.passWait() && !s.onFinal(1) && !s.blocked(1,Order::Hold));
+}
 } // namespace
 
 void testTimetables() {
@@ -98,6 +131,7 @@ void testTimetables() {
         priority(scenario);
         s.start(com,scenario);
         if (scenario>=2) {
+            mountainPass(scenario);
             assert(s.warning.kind==Risk::Departure && s.warning.second==1);
             assert(s.issue(0,Order::Takeoff,com) && s.conflicts==1);
             assert(std::strstr(s.advice(),"Queue WJA217"));

@@ -114,8 +114,9 @@ void RadarApp::logStats(uint32_t now) {
         if (ui_.inShift()) {
             const auto& s=ui_.shift;
             const int busy=s.occupant();
-            Serial.printf("[shift] %s 07=%s focus=%s completed=%d/7 delay=%ds conflicts=%d score=%d\n",
-                s.finished()?"report":ui_.watching?"replay":"live",busy<0?"open":s.booking(busy).code,
+            Serial.printf("[shift] %s %s=%s passWait=%lus focus=%s completed=%d/7 delay=%ds conflicts=%d score=%d\n",
+                s.finished()?"report":ui_.watching?"replay":"live",s.runway(),busy<0?"open":s.booking(busy).code,
+                (unsigned long)((s.passWait()+999)/1000),
                 s.focus<0?"none":Schedule[s.focus].code,s.completed,s.delaySeconds,s.conflicts,s.score());
         } else {
             const Flight& a=ui_.traffic.flights[Arrival];
@@ -165,6 +166,7 @@ void RadarApp::update() {
             target_=0;
             ui_.cancel();
             ui_.com.clear();
+            ui_.com.lake=ui_.inShift() && ui_.shift.atLake();
             board::acknowledge();
             showTest();
             Serial.println("[test] Touch the highlighted targets in order.");

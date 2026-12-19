@@ -1,4 +1,6 @@
 #include "Map.h"
+#include "../simulation/Airfield.h"
+#include <algorithm>
 #include <cmath>
 #include <initializer_list>
 
@@ -57,12 +59,15 @@ void windows(Canvas& g,int x,int y,int cols,int rows) {
     }
 }
 
-// Local runway coordinates. The approach threshold is to the southwest.
-Point field(float u, float v) {
+// Port Alder's runway 07 approaches from the southwest.
+Point portField(float u, float v) {
     return {242+0.9135f*u+0.4067f*v,121-0.4067f*u+0.9135f*v};
 }
 
-void airport(Canvas& g,bool lake,bool night) {
+void airport(Canvas& g,bool lakeside,bool night) {
+    auto field=[&](float u,float v) {
+        return lakeside?lake::field(u,v):portField(u,v);
+    };
     auto strip=[&](float u,float v,float x,float y,Color c,float w) {
         auto a=field(u,v), b=field(x,y);
         g.line(a.x,a.y,b.x,b.y,c,w);
@@ -74,7 +79,7 @@ void airport(Canvas& g,bool lake,bool night) {
     const Color concrete=night?rgb(0x192e46):rgb(0x314d5f);
     const Color roof=night?rgb(0x416184):rgb(0x8da7b7);
     block(-65,-18,130,39,night?rgb(0x112139):rgb(0x213e4e));
-    if (lake) {
+    if (lakeside) {
         // Twin gates and a separate row of hangars on the lakeside.
         block(-47,12,90,22,concrete);
         block(-14,22,51,8,roof);
@@ -107,13 +112,21 @@ void airport(Canvas& g,bool lake,bool night) {
             }
         }
         for (int u=-24;u<=21;u+=3) {
-            auto p=lake?field(u+11,22):field(u,-24);
+            auto p=lakeside?field(u+11,22):field(u,-24);
             lamp(g,int(roundf(p.x)),int(roundf(p.y)),rgb(0xffdc92),245);
         }
     }
 
-    // Parallel approach funnels and dashed extensions of the centre line.
+    // Lake Haven's final starts at PASS. Extending the guide beyond the
+    // gate would suggest an approach from over the western mountains.
     for (int sign : {-1,1}) {
+        if (lakeside && sign<0) {
+            for (int side : {-1,1})
+                strip(-62,3*side,lake::GateU,8*side,night?rgb(0x507fa3):rgb(0x66a4ad),1);
+            for (float u=lake::GateU+4;u<-63;u+=8)
+                strip(u,0,u+4,0,rgb(0x94d9df),1.3f);
+            continue;
+        }
         for (int side : {-1,1})
             strip(62*sign,3*side,245*sign,18*side,night?rgb(0x3b5778):rgb(0x507484),1);
         for (int u=66;u<=240;u+=10)
@@ -191,73 +204,111 @@ void portAlder(Canvas& g,bool night) {
     } else g.line(349,126,357,187,rgb(0x385d6e),2.3f);
 }
 
+// Smooth, repeatable variation along the ridge and across its slopes.
+// The map is generated once when switching airports or lighting.
+int reliefNoise(int u,int v,int span) {
+    auto sample=[](unsigned a,unsigned b) {
+        uint32_t n=a*0x68e31da4u+b*0x1b56c4e9u;
+        n^=n>>13;
+        n*=0x85ebca6bu;
+        return int(n>>24)-128;
+    };
+    const int x=u/span,y=v/span,dx=u%span,dy=v%span;
+    const int a=sample(x,y)*(span-dx)+sample(x+1,y)*dx;
+    const int b=sample(x,y+1)*(span-dx)+sample(x+1,y+1)*dx;
+    return (a*(span-dy)+b*dy)/(span*span);
+}
+
+void mountains(Canvas& g,bool west,bool night) {
+    constexpr Color dayBands[]={rgb(0x183b45),rgb(0x1d4549),rgb(0x24504f),rgb(0x305555),
+        rgb(0x3a595a),rgb(0x475f62),rgb(0x556870),rgb(0x758790),rgb(0x97a5a9)};
+    constexpr Color nightBands[]={rgb(0x0d1f32),rgb(0x102436),rgb(0x14293d),rgb(0x172e41),
+        rgb(0x1a3448),rgb(0x213a50),rgb(0x2a4359),rgb(0x344e64),rgb(0x47617a)};
+    const Color* bands=night?nightBands:dayBands;
+    // Light each height sample from the northwest, then interpolate
+    // between two rows. No screen-sized elevation map needs to be stored.
+    // The western ridge runs north/south. The other lies above the city.
+    int16_t row[2][33],prev[33];
+    const int length=west?MapBottom-MapTop:Width-270;
+    for (int v=0;v<length+3;v+=3) {
+        const auto* a=row[(v/3+1)%2];
+        auto* b=row[(v/3)%2];
+        const int y=v+(west?480:329); // Different terrain samples on each shore.
+        const int axis=(west?40:v/6-12)+reliefNoise(0,y,38)/6+reliefNoise(0,y,14)/17;
+        int leftHeight=0;
+        for (int i=0;i<=32;++i) {
+            const int u=3*i;
+            const int rock=reliefNoise(u,y,24)/2+reliefNoise(u,y,9)/6+reliefNoise(u,y,3)/18;
+            const int h=98-2*std::abs(u-axis)+rock-(west?0:std::max(0,55-v));
+            const int slope=(i?h-leftHeight:0)+(v?h-prev[i]:0);
+            b[i]=h+std::clamp(slope,-25,25);
+            prev[i]=h;
+            leftHeight=h;
+        }
+        if (!v) continue;
+        for (int j=0;j<3;++j) {
+            int left=a[0]*(3-j)+b[0]*j;
+            for (int i=0;i<32;++i) {
+                const int right=a[i+1]*(3-j)+b[i+1]*j;
+                for (int k=0;k<3;++k) {
+                    const int u=i*3+k,t=v-3+j;
+                    const int h=(left*(3-k)+right*k)/9;
+                    if (h<=0 || (west && u>=95)) continue;
+                    const int band=std::min(h/18,8);
+                    g.pixel(west?u:270+t,MapTop+(west?t:u),bands[band]);
+                }
+                left=right;
+            }
+        }
+    }
+}
+
 void lakeHaven(Canvas& g,bool night) {
-    // The airfield sits on a peninsula on the eastern shore of a long lake.
-    // Several bands of relief trace the ridge above the western shore.
     const Color forest=night?rgb(0x0e1d32):rgb(0x193f48);
-    const Color ridge=night?rgb(0x18293e):rgb(0x2b5158);
     const Color water=night?rgb(0x041224):rgb(0x092a41);
     const Color bank=night?rgb(0x2a4661):rgb(0x356678);
     const Color avenue=night?rgb(0x20314a):rgb(0x294356);
     g.rect({0,MapTop,Width,MapBottom-MapTop},night?rgb(0x0c1a31):rgb(0x183448));
-    static constexpr Point west[]={{-5,230},{42,230},{55,209},{71,201},{62,184},{71,158},
-        {67,135},{72,121},{65,109},{83,105},{86,82},{96,78},{98,50},{114,46},{120,15},{-5,15}};
-    fill(g,west,forest);
-    static constexpr Point divide[]={{-5,199},{16,182},{21,165},{32,161},{27,142},{40,123},
-        {36,107},{50,98},{50,90},{69,80},{71,65},{90,54},{88,45},{94,35},{91,11},{-5,11}};
-    fill(g,divide,ridge);
-    for (int offset : {0,14,28}) {
-        for (unsigned i=1;i+1<sizeof(divide)/sizeof(Point);++i) {
-            const auto a=divide[i-1],b=divide[i];
-            g.line(a.x-offset,a.y-offset/2,b.x-offset,b.y-offset/2,
-                   night?rgb(0x20314a):rgb(0x335a61));
-        }
-    }
-    static constexpr Point east[]={{257,10},{275,44},{308,54},{335,71},{368,75},{380,87},
-        {410,85},{436,102},{483,104},{483,10}};
-    fill(g,east,forest);
-    static constexpr Point crest[]={{325,10},{350,38},{348,47},{365,52},{385,50},
-        {401,63},{411,59},{422,69},{464,70},{485,80},{485,10}};
-    fill(g,crest,ridge);
+    mountains(g,true,night);
+    mountains(g,false,night);
 
     // A street grid follows the river to the terminal, bending at the marina.
     for (int i=0;i<18;++i) {
-        g.line(297+9*i,113-i,331+9*i,227-i,avenue,0.75f);
-        g.line(290,125+7*i,485,66+7*i,avenue,0.75f);
+        g.line(310+9*i,106-i,348+9*i,227-i,avenue,0.75f);
+        g.line(305,120+7*i,485,65+7*i,avenue,0.75f);
     }
     if (night) {
-        windows(g,278,110,21,6);
+        windows(g,293,107,17,5);
         windows(g,368,114,20,5);
         windows(g,337,152,29,8);
         windows(g,302,183,12,9);
         windows(g,407,197,14,8);
-        windows(g,76,123,6,7);
-        windows(g,179,40,18,8);
+        windows(g,99,119,3,6);
+        windows(g,206,53,14,8);
     }
-    static constexpr Point river[]={{212,219},{258,195},{297,193},{315,179},{319,168},
+    static constexpr Point river[]={{212,219},{258,203},{297,193},{315,179},{319,168},
         {333,160},{355,160},{371,151},{404,148},{421,156},{431,156},{458,141},{484,147}};
     outline(g,river,bank,12);
     outline(g,river,water,10);
-    static constexpr Point lake[]={{102,21},{112,43},{107,63},{112,75},{94,97},{102,109},
-        {99,135},{107,145},{107,152},{94,160},{79,175},{85,191},{96,200},{86,210},
-        {68,228},{260,229},{268,205},{252,195},{262,183},{248,180},{224,184},{216,193},
-        {200,191},{191,180},{172,174},{167,162},{151,159},{144,142},{152,130},{168,125},
-        {181,113},{201,117},{208,102},{199,93},{206,81},{226,80},{236,67},{226,60},
-        {209,61},{194,48},{178,47},{154,18}};
+    static constexpr Point lake[]={{108,21},{118,43},{112,63},{119,75},{105,97},{115,109},
+        {120,135},{137,145},{134,152},{118,160},{107,175},{108,191},{119,200},{116,210},
+        {104,228},{274,229},{264,217},{246,206},{246,198},{223,193},{215,181},{196,176},
+        {189,161},{177,159},{172,149},{159,144},{151,129},{154,118},{170,111},{175,96},
+        {187,81},{183,72},{197,61},{201,53},{193,48},{174,41},{151,42},{142,19}};
     fill(g,lake,water);
     outline(g,lake,night?rgb(0x102b42):rgb(0x1a495e),7);
     outline(g,lake,bank,1.3f);
-    static constexpr Point key[]={{129,74},{138,72},{148,78},{148,91},{159,95},
-        {153,105},{134,118},{127,111},{131,103},{125,91},{129,74}};
+    static constexpr Point key[]={{129,89},{139,88},{143,101},{134,118},{128,114},
+        {131,104},{125,97},{129,89}};
     fill(g,key,forest);
     outline(g,key,bank,1.4f);
-    static constexpr Point reef[]={{131,170},{155,179},{151,192},{139,196},
-        {112,196},{107,188},{121,185},{131,170}};
+    static constexpr Point reef[]={{146,176},{164,179},{162,189},{146,196},
+        {128,196},{124,188},{138,185},{146,176}};
     fill(g,reef,forest);
     outline(g,reef,bank,1.4f);
 
-    static constexpr Point shore[]={{91,24},{92,54},{86,78},{68,103},{71,131},
-        {81,143},{74,158},{61,172},{67,187},{49,206},{42,224}};
+    static constexpr Point shore[]={{102,24},{107,54},{104,78},{99,103},{105,131},
+        {112,143},{107,158},{99,172},{99,187},{107,206},{100,224}};
     road(g,shore,rgb(0x45626c),1.7f,night);
     static constexpr Point drive[]={{190,24},{192,36},{244,53},{268,78},{293,69},
         {315,72},{339,103},{354,118},{371,121},{426,104},{483,101}};
@@ -266,11 +317,25 @@ void lakeHaven(Canvas& g,bool night) {
         {338,138},{351,127},{354,118},{384,92},{403,90},{439,102},{455,126},{455,151},
         {464,175},{483,184}};
     road(g,highway,rgb(0x405e72),2.3f,night);
-    static constexpr Point link[]={{80,141},{99,144},{122,138},{154,124},{171,134},
-        {186,167},{206,180},{230,177},{258,162},{303,148},{338,138}};
+    static constexpr Point link[]={{110,140},{134,134},{158,123},{171,124},{189,143},
+        {208,164},{235,171},{254,181},{281,189},{316,194}};
     road(g,link,rgb(0x4d6a79),1.9f,night);
-    static constexpr Point marina[]={{254,165},{250,153},{245,151}};
+    static constexpr Point marina[]={{235,171},{242,164},{240,158}};
     road(g,marina,rgb(0x4d6a79),1.9f,night);
+
+    // The ticks point into the restricted high ground.
+    const Color limit=night?rgb(0xb38466):rgb(0xcaa170);
+    g.line(95,MapTop,95,MapBottom,limit,0.8f);
+    for (int y=MapTop;y<MapBottom;y+=9) g.line(90,y+5,95,y,limit,1);
+    constexpr Point peaks[]={{21,126},{32,114},{36,119},{44,108},{57,126},{21,126}};
+    constexpr Color ink=rgb(0x09182c);
+    const Color label=night?rgb(0xb79e87):rgb(0xebcf99);
+    fill(g,peaks,ink);
+    outline(g,peaks,ink,3);
+    outline(g,peaks,label,1.2f);
+    g.line(36,119,32,125,label,1.2f);
+    g.text(19,142,"RIDGE",Font::Small,ink);
+    g.text(19,141,"RIDGE",Font::Small,label);
 }
 } // namespace
 
@@ -279,17 +344,24 @@ void drawMap(Canvas& g) { drawMap(g,0); }
 void drawMap(Canvas& g,int scenario) {
     g.clip(MapTop,MapBottom);
     const bool night=scenario==1 || scenario==3;
-    const bool lake=scenario==2 || scenario==3;
-    if (lake) lakeHaven(g,night);
+    const bool lakeside=scenario==2 || scenario==3;
+    if (lakeside) lakeHaven(g,night);
     else portAlder(g,night);
-    for (int r : {61,122,183}) g.circle(242,121,r,night?rgb(0x355172):rgb(0x456475),0.75f);
+    const Point center=lakeside?lake::Center:portField(0,0);
+    for (int r : {61,122,183})
+        g.circle(center.x,center.y,r,night?rgb(0x355172):rgb(0x456475),0.75f);
     // The scale and north marker share a clear corner outside the traffic paths.
     const Color scale=rgb(0xb2cddd);
+    if (lakeside) {
+        // Shade the upper-left corner where terrain rises behind the scale.
+        for (int x=0;x<84;++x) for (int y=MapTop;y<96;++y)
+            g.pixel(x,y,rgb(0x07182c),std::min({84-x,96-y,22})*6);
+    }
     g.text(27,79,"2 NM",Font::Small,scale);
     g.line(11,84,72,84,scale);
     g.line(11,80,11,84,scale);
     g.line(72,80,72,84,scale);
-    airport(g,lake,night);
+    airport(g,lakeside,night);
     g.text(11,48,"N",Font::Small,rgb(0xa4bdcd));
     const Point north[]={{15,52},{21,68},{15,64},{9,68}};
     g.polygon(north,4,rgb(0xb4cbdc));

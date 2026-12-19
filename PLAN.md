@@ -2,7 +2,7 @@
 
 Build an original touchscreen game about managing arrivals and departures on a shared runway. Bring the pressure of a busy shift to life with a modern, full-colour air traffic display, responsive controls and pilots who talk back through the connected speaker.
 
-**Loop 8 passed the on-board shift, replay and restart test.** Start with [Port Alder by day](README.md#play-a-three-minute-shift) or try [Lake Haven at night](README.md#choose-a-shift). For the previous rescue exercise, select [Practice → Drills → Mayday](README.md#handle-a-mayday).
+**The two airports now have different runway operations.** Start with [Port Alder by day](README.md#play-a-three-minute-shift) on coastal runway 07 or manage [Lake Haven's mountain pass](README.md#lake-haven-and-the-mountain-pass) on runway 12. For the rescue exercise, select [Practice → Drills → Mayday](README.md#handle-a-mayday).
 
 **Next up is [Loop 9](#loop-9--randomized-solo-shifts).** Choose a difficulty and shift length, then manage a fresh mix of arrivals and departures.
 
@@ -238,6 +238,19 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 - [x] Arduino Maker Workshop built and uploaded `atc-jc4827w543` to COM8. The flash hash matched. The build used 1,103,980 bytes of flash (84% of the application partition) and 67,832 bytes of static RAM (20%).
 - [x] Charles confirmed that the microphone transitions sound natural through the board speaker. COM8 logged ACA452, WJA217 and AFR831 in Practice at volume 3, with 29.7–30.0 FPS and all 70 embedded clips available. The saved 300-point best and one star survived the upload.
 
+#### Airport operations follow-up from 19 December 2026
+
+- [x] Keep Port Alder's runway 07, day and night maps, aircraft procedures, radio calls and scoring. Practice and all existing drills remain at Port Alder.
+- [x] Give Lake Haven a southeast runway 12, a mountain ridge and a single final approach through PASS. Align the approach guides, landing and takeoff paths, taxi positions, runway lights, warning markers and aircraft labels with the new runway.
+- [x] Block new holds after PASS and conflicting departures on short final. Keep a missed approach available when a pilot cannot land. Let players see the reason on disabled controls.
+- [x] Use the live radar sample at PASS to pause new landing clearances from 0:19.890 to 0:31.590. Lake Haven night has a second closure from 1:54.790 to 2:08.440. Show an amber countdown even when WX is hidden or set to forecast. Preserve the same events on retry and replay.
+- [x] Add five Lake Haven radio calls with matching captions. All 75 clips fit in flash. The optional 24 kHz pack uses 3,658,138 bytes, within the revised 4 MiB PSRAM budget. Older cards fall back to the new embedded calls.
+- [x] Desktop tests covered the pass boundary, holding patterns, runway alignment, storm closures and reopening, label clearance, muted controls and replay. All four schedules still earned 700 points with direct or queued launches at 15, 30 and 60 simulated FPS. AddressSanitizer and UndefinedBehaviorSanitizer passed.
+- [x] A separate desktop stress test covered 172,800 frames from 32 Lake Haven sessions. No labels overlapped other labels or the PASS badge. Occasional shifts larger than 24 pixels occurred, with no repeat on the same flight within half a second.
+- [x] Arduino Maker Workshop built and uploaded `atc-jc4827w543` to COM8. The flash hash matched. The build used 1,194,132 bytes of flash (91% of the application partition) and 67,952 bytes of static RAM (20%).
+- [x] The 60-second COM8 capture confirmed all 75 clips and the saved Port Alder best of 300 points. In Lake Haven night, WJA217 queued at 0:02.311. ACA452's late clearance at 0:13.585 followed a missed approach. The pass countdown fell from 11 seconds to zero and JBU624 received clearance at 0:35.940. The radar ran at 29.6–30.3 FPS. Peak draw and transfer time was 53.3 ms.
+- [x] Charles confirmed the southeast approach, audible “runway one two” calls and the landing control unlocking after the first storm on the JC4827W543. The second night closure and complete 700-point runs were verified on desktop.
+
 ### Loop 9 — Randomized solo shifts
 
 Start with a three-minute randomized shift at Port Alder. Test the traffic and scoring on the desktop and the JC4827W543 before adding longer shifts.
@@ -245,7 +258,7 @@ Start with a three-minute randomized shift at Port Alder. Test the traffic and s
 - [ ] Add **Random shift** to Home. Let players choose an airport and day or night, then generate a fresh timetable offline. Keep the four existing career shifts and their records intact.
 - [ ] Offer **Rookie**, **Professional** and **Expert** difficulty. Increase traffic density and shorten decision windows as difficulty rises. Support **3, 5 and 10 minutes**.
 - [ ] Keep the generated timetable for **Retry** and **Watch replay**. Start a new shift to generate different traffic.
-- [ ] Check runway spacing, fuel deadlines and whether all flights can finish. Replay a perfect route at 15, 30 and 60 simulated FPS. Keep the original seven-flight shift as a 700-point regression test.
+- [ ] Check runway spacing, fuel deadlines and whether all flights can finish. For Lake Haven, allow time to clear arrivals around PASS closures. Replay a perfect route at 15, 30 and 60 simulated FPS. Keep the original seven-flight shift as a 700-point regression test.
 - [ ] Show the personal best for the chosen difficulty and duration on the report. Save these records locally in Preferences/NVS. Watching a replay leaves them unchanged.
 - [ ] Test all nine difficulty and duration combinations on desktop. On the board, check a full ten-minute run, retry, replay, memory use and score recovery after restart.
 
@@ -261,7 +274,7 @@ Start with a three-minute randomized shift at Port Alder. Test the traffic and s
 
 ### Loop 11 — Airport editor and downloadable airports
 
-- [ ] Build a desktop editor for coastlines, terminals, roads and night lighting around runway 07. Preview day and night maps at 480 × 272.
+- [ ] Build a desktop editor for coastlines, terminals, roads and night lighting around the two existing runway layouts. Preview day and night maps at 480 × 272.
 - [ ] Export a shareable airport pack and load it from microSD. Validate the pack before activation and retain the built-in airports if a file is missing or damaged.
 - [ ] Before supporting movable runways, check that approaches, aircraft tracks, conflict markers and spoken runway numbers follow the new layout.
 

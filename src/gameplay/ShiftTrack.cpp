@@ -2,12 +2,22 @@
 #include <algorithm>
 
 namespace atc {
-void ShiftTrack::inbound(int id,uint32_t durationMs) {
+void ShiftTrack::inbound(int id,uint32_t durationMs,bool lake) {
+    lake_=lake;
     mode_=Mode::Inbound;
     delayMs_=startMs_=endMs_=0;
     // The four approaches join the same final from different entry points.
     constexpr float rad=0.01745329252f;
-    switch (id) {
+    if (lake_) {
+        // Enter from the lake and the valley south of PASS. All four
+        // procedures turn right over the water onto the same narrow final.
+        switch (id) {
+            case 1: path_.approach({120,124},-86*rad,1500,165,true); break;
+            case 2: path_.approach({184,185},-166*rad,3000,175,true); break;
+            case 4: path_.lakeDownwind(durationMs,4000,190); break;
+            default: path_.approach({139,175},-102*rad,2600,170,true); break;
+        }
+    } else switch (id) {
         case 1: path_.approach({46,152},5*rad,2400,180); break;     // ACA452
         case 2: path_.approach({97,56},100*rad,3000,175); break;   // JBU624
         case 4: path_.approach({300,65},250*rad,4000,190); break;  // UAL385
@@ -16,27 +26,33 @@ void ShiftTrack::inbound(int id,uint32_t durationMs) {
     path_.durationMs=durationMs;
 }
 
-void ShiftTrack::waiting() {
+void ShiftTrack::waiting(bool lake) {
+    lake_=lake;
     mode_=Mode::Waiting;
-    path_.takeoff();
+    path_.takeoff(lake_);
 }
 
 void ShiftTrack::roll(bool departure) {
     mode_=Mode::Roll;
-    if (departure) path_.takeoff();
-    else path_.landing();
+    if (departure) path_.takeoff(lake_);
+    else path_.landing(false,lake_);
 }
 
 void ShiftTrack::hold(uint32_t elapsedMs) {
     if (mode_!=Mode::Inbound) return;
     if (elapsedMs>=endMs_) {
         const Pose p=sample(elapsedMs);
-        circuit_.hold(p.pos,p.angle,p.altitudeFt,p.speedKt);
+        circuit_.hold(p.pos,p.angle,p.altitudeFt,p.speedKt,lake_);
         startMs_=endMs_=elapsedMs;
     }
     // Reuse the active circuit for additional laps without a mid-turn snap.
     endMs_+=HoldMs;
     delayMs_+=HoldMs;
+}
+
+bool ShiftTrack::onFinal(uint32_t elapsedMs) const {
+    return lake_ && mode_==Mode::Inbound && elapsedMs>=endMs_ &&
+           path_.onFinal(elapsedMs-delayMs_);
 }
 
 Pose ShiftTrack::sample(uint32_t elapsedMs) const {

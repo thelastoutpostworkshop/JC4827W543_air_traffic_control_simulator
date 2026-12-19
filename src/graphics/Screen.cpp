@@ -1,5 +1,6 @@
 #include "Screen.h"
 #include "Map.h"
+#include "../simulation/Airfield.h"
 #include "Menu.h"
 #include "ShiftView.h"
 #include "ShiftReport.h"
@@ -638,7 +639,7 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
     }
     // Composite only the tile runs uncovered by moving aircraft or by
     // the current weather scan. Never write weather into the static map.
-    weather.update(ui.weatherTime(ui.weatherAhead?ForecastMs:0),ui.weather,previous);
+    weather.update(ui.weatherTime(ui.weatherAhead?ForecastMs:0),ui.weather,previous,scenario);
     previous.visit([&](Box b) {
         for (int y=std::max(b.y,MapTop); y<std::min(b.y+b.h,MapBottom); ++y) {
             int at=y*Width+b.x;
@@ -662,7 +663,9 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
             edgeLights=hazard.urgent()?red:amber;
         for (int s : {-1,1}) {
             for (int i=0;i<=10;++i) {
-                g.dot(188+10.8f*i+s*2.7f,145-4.8f*i+s*6.f,1.5f,edgeLights);
+                const auto p=scenario>=2?lake::field(-59+11.8f*i,s*6.6f):
+                    Point{188+10.8f*i+s*2.7f,145-4.8f*i+s*6.f};
+                g.dot(p.x,p.y,1.5f,edgeLights);
             }
         }
     }

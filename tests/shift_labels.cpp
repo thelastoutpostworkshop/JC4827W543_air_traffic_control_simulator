@@ -1,4 +1,5 @@
 #include "../src/graphics/ShiftLabels.h"
+#include "../src/simulation/Airfield.h"
 #include <cassert>
 #include <cmath>
 
@@ -24,6 +25,11 @@ int check(const Shift& s) {
         assert(box.w==86 && box.h==35);
         assert(box.x>=0 && box.x+box.w<=Width);
         assert(box.y>=MapTop && box.y+box.h<=MapBottom);
+        if (s.atLake()) {
+            auto b=lake::Badge;
+            assert(box.x+box.w<=b.x || box.x>=b.x+b.w || box.y+box.h<=b.y || box.y>=b.y+b.h);
+            assert(!box.contains(int(lake::Gate.x),int(lake::Gate.y),9));
+        }
         if (s.warning.active()) {
             const Point target=s.warning.point;
             assert(!box.contains(int(target.x),int(target.y),15));
@@ -46,6 +52,13 @@ int check(const Shift& s) {
 void testShiftLabels() {
     Shift s;
     radio::Radio com;
+    for (int scenario=2;scenario<=3;++scenario) {
+        s.start(com,scenario);
+        for (uint32_t ms=0;ms<ShiftMs;ms+=StepMs) {
+            s.advance(ms-s.ms,com);
+            check(s);
+        }
+    }
     // Leave all seven aircraft waiting or circling, then clear them normally
     // in a fresh shift. Check every 25 ms, including entry and exit ticks.
     for (int run=0;run<2;++run) {

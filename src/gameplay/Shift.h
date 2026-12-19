@@ -44,6 +44,10 @@ public:
     int focus=-1,scenario=0;
     void start(radio::Radio& com,int timetable=0);
     const Booking& booking(int id) const;
+    bool atLake() const { return scenario>=2; }
+    const char* runway() const { return atLake()?"12":"07"; }
+    uint32_t passWait() const { return passUntil>ms?passUntil-ms:0; }
+    bool onFinal(int id) const;
     void advance(uint32_t deltaMs,radio::Radio& com);
     bool issue(int id,Order order,radio::Radio& com);
     bool finished() const { return ms==ShiftMs; }
@@ -61,6 +65,7 @@ private:
     enum class Decision { None, Early, FirstArrival, Missed, Fuel, Busy, Hold, Late, LeftWaiting };
     Decision decision=Decision::None;
     int impact=0;
+    uint32_t passUntil=0;
     void note(Decision reason,int cost);
     void events(radio::Radio& com);
     void enter(int id,radio::Radio& com);

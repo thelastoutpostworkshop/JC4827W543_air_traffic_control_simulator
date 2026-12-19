@@ -18,6 +18,7 @@ class Radio {
 public:
     int volume=3; // 1..5, mute preserves this setting
     bool muted=false;
+    bool lake=false; // Select Lake Haven runway 12 after clear() for a Lake Haven shift.
     uint32_t revision=0;
     void say(const char* callsign,Call kind,int value=0);
     // Set the current hazard each scan. Only a change starts a new warning.

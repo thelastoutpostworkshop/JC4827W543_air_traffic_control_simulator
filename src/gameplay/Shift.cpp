@@ -1,4 +1,6 @@
 #include "Shift.h"
+#include "../simulation/Airfield.h"
+#include "../graphics/Weather.h"
 #include <algorithm>
 
 namespace atc {
@@ -32,6 +34,8 @@ const Booking& Shift::booking(int id) const {
 void Shift::start(radio::Radio& com,int timetable) {
     scenario=timetable>=0 && timetable<TimetableCount?timetable:0;
     com.clear();
+    com.lake=atLake();
+    passUntil=Weather::passOpens(0,scenario);
     for (auto& f:flights) f=ShiftFlight{};
     ms=0;
     warning={};
@@ -110,6 +114,11 @@ uint32_t Shift::slot(int id) const {
     }
 }
 
+bool Shift::onFinal(int id) const {
+    return atLake() && id>=0 && id<ShiftCount && flights[id].arriving() &&
+           flights[id].track.onFinal(ms-booking(id).contact);
+}
+
 const char* Shift::blocked(int id,Order order) const {
     if (finished() || id<0 || id>=ShiftCount) return "Unavailable";
     const auto& f=flights[id];
@@ -117,9 +126,11 @@ const char* Shift::blocked(int id,Order order) const {
         case Order::Hold:
             if (id==FuelFlight) return "Priority";
             if (!f.arriving()) return "Not inbound";
+            if (onFinal(id)) return "On final";
             return f.due+HoldMs+RunwayMs>ShiftMs?"Too late":nullptr;
         case Order::Land:
             if (id==FuelFlight && ms<FuelAt) return "Calls at 1:15";
+            if (f.state==State::Inbound && passWait()) return "Pass closed";
             return f.state==State::Inbound?nullptr:"Cleared";
         case Order::Queue:
             if (f.state==State::Ready && booking(id).target>ms+BookingLeadMs)
@@ -131,6 +142,9 @@ const char* Shift::blocked(int id,Order order) const {
             if (ms+RunwayMs>ShiftMs) return "Too late";
             if (ms<booking(FuelFlight).target && ms+RunwayMs>booking(FuelFlight).target)
                 return "Low fuel";
+            // There is no room to order a turn inside the final corridor.
+            if (atLake()) for (int i=0;i<ShiftCount;++i)
+                if (onFinal(i) && flights[i].due<ms+RunwayMs) return "On final";
             for (const auto& other:flights)
                 if (other.state==State::Queued && other.due<ms+RunwayMs) return "Reserved";
             return nullptr;
@@ -238,10 +252,10 @@ void Shift::events(radio::Radio& com) {
         if (f.state!=State::Upcoming || b.contact!=ms) continue;
         f.due=b.target;
         if (b.departure) {
-            f.track.waiting();
+            f.track.waiting(atLake());
             f.state=State::Ready;
         } else {
-            f.track.inbound(i,b.target-b.contact);
+            f.track.inbound(i,b.target-b.contact,atLake());
             f.state=State::Inbound;
         }
         if (i!=FuelFlight) com.say(b.code,b.departure?Call::Ready:Call::Inbound);
@@ -306,10 +320,10 @@ void Shift::assess(radio::Radio& com) {
             if (j>i && b.arriving()) {
                 const uint32_t gap=distanceMs(a.due,b.due);
                 if (gap<RunwayMs && (c.kind!=Risk::Spacing || gap<c.gapMs))
-                    c={Risk::Spacing,i,j,std::min(a.due,b.due)-ms,gap,{242,121}};
+                    c={Risk::Spacing,i,j,std::min(a.due,b.due)-ms,gap,atLake()?lake::Center:Point{242,121}};
             } else if (busy<0 && b.state==State::Ready && a.due<ms+RunwayMs &&
                        (c.kind==Risk::Clear || (c.kind==Risk::Departure && j==focus))) {
-                c={Risk::Departure,j,i,a.due-ms,0,{188,145}};
+                c={Risk::Departure,j,i,a.due-ms,0,atLake()?lake::Threshold:Point{188,145}};
             }
         }
     }
@@ -322,6 +336,10 @@ void Shift::assess(radio::Radio& com) {
 void Shift::advance(uint32_t deltaMs,radio::Radio& com) {
     if (finished() || !deltaMs) return;
     const uint32_t target=ms+std::min(deltaMs,ShiftMs-ms);
+    const uint32_t waitSeconds=(passWait()+999)/1000;
+    unsigned committed=0;
+    if (atLake()) for (int i=0;i<ShiftCount;++i)
+        if (onFinal(i)) committed|=1u<<i;
     if (ms/1000!=target/1000) ++revision;
     // A launch may happen between clock seconds. Its occupancy timer
     // changes at that offset, independently of the shift clock.
@@ -342,6 +360,12 @@ void Shift::advance(uint32_t deltaMs,radio::Radio& com) {
         ms=std::min(target,at);
         if (ms==at) events(com);
         if (!finished()) assess(com);
+    }
+    if (atLake()) {
+        if (ms>=passUntil) passUntil=Weather::passOpens(ms,scenario);
+        if (waitSeconds!=(passWait()+999)/1000) ++revision;
+        for (int i=0;i<ShiftCount;++i)
+            if (onFinal(i)!=bool(committed&(1u<<i))) ++revision;
     }
 }
 
@@ -372,7 +396,8 @@ const char* Shift::advice() const {
         case Decision::Late: return booking(0).target?"Queue each departure as soon as a slot opens.":
             "Launch WJA217 promptly. Queue later departures.";
         case Decision::LeftWaiting: return "Select each ready flight and launch or book it by 2:44.";
-        default: return completed==ShiftCount?"You kept runway 07 clear for the low-fuel arrival.":
+        default: return completed==ShiftCount?(atLake()?"You kept runway 12 clear for the low-fuel arrival.":
+            "You kept runway 07 clear for the low-fuel arrival."):
             "Tap Next to find pilots still waiting for clearance.";
     }
 }
