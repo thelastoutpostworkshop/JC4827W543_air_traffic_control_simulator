@@ -4,6 +4,8 @@ Build an original touchscreen game about managing arrivals and departures on a s
 
 **Loop 8 passed the on-board shift, replay and restart test.** Start with [Port Alder by day](README.md#play-a-three-minute-shift) or try [Lake Haven at night](README.md#choose-a-shift). For the previous rescue exercise, select [Practice → Drills → Mayday](README.md#handle-a-mayday).
 
+**Next up is [Loop 9](#loop-9--randomized-solo-shifts).** Choose a difficulty and shift length, then manage a fresh mix of arrivals and departures.
+
 ## Design direction
 
 Design the screen like a contemporary aviation moving map. The player should be able to spot the selected flight, see where it is going and judge whether the runway will be free at a glance.
@@ -215,7 +217,7 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 - [x] Offer Port Alder and Lake Haven, each with a distinct day and night timetable. Retain the original Port Alder day shift and keep free play and drills accessible from Home.
 - [x] Add career ranks and per-shift high scores. Store best scores, total shifts and the last completed shift in one versioned Preferences/NVS entry. Read back each completed save. No writes during browsing, abandoned shifts or replay.
 - [x] Record accepted shift orders with timestamps in RAM. Recreate the shift from the report with pause, speed and exit controls.
-- [x] Explore an airport editor and shareable daily challenges after playtesting. See the follow-up options below.
+- [x] Explore an airport editor after playtesting. The editor is scheduled for Loop 11.
 
 **Done when** players can select a shift, complete it and recover their progress and high scores after restarting the board.
 
@@ -229,17 +231,57 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 - [x] COM8 startup confirmed Loop 8, GT911 touch, all 70 embedded clips and I2S audio. A simulated Preferences test exercised a 28-byte save, a lower-scoring retry, restoration, missing and truncated records and storage errors.
 - [x] Charles completed Port Alder day on the board and confirmed the report and replay worked. A subsequent Maker Workshop reset and capture on COM8 restored exactly one completed shift, a 300-point best, one star and the Trainee rank. Home showed Port Alder day selected. The other three shifts remained unplayed.
 
-#### Follow-up options after playtesting
-
-- **YouTube challenges.** A short code could select an airport, time of day and a deterministic timetable. Include the timetable version so viewers play the same traffic after a firmware update. A host could post one code each day without requiring the board to have Wi-Fi or a clock. Before sharing, run the desktop checks for feasible runway slots, the fuel deadline and a 700-point route.
-- **Airport editor.** A desktop preview could first let creators draw a coastline, terminal, roads and night lights around the existing runway. Moving the runway would also require updating approaches, aircraft tracks, conflict markers and pilot readbacks. A future on-board importer could load a validated airport from microSD. Both options remain design proposals.
-
 #### Radio follow-up from 19 December 2026
 
 - [x] Replace the abrupt noise at microphone keying and release with filtered receiver hiss. Fade both edges to silence. Retain the original 55 ms opening and 95 ms closing times for both voice packs.
 - [x] The desktop comparison of the ACA452 and WJA217 requests found identical speech samples and timing. The largest sample steps in the four noise bursts fell by 91–93%. Boundary tests passed at all five volume settings, along with the full desktop suite and both sanitizers.
 - [x] Arduino Maker Workshop built and uploaded `atc-jc4827w543` to COM8. The flash hash matched. The build used 1,103,980 bytes of flash (84% of the application partition) and 67,832 bytes of static RAM (20%).
 - [x] Charles confirmed that the microphone transitions sound natural through the board speaker. COM8 logged ACA452, WJA217 and AFR831 in Practice at volume 3, with 29.7–30.0 FPS and all 70 embedded clips available. The saved 300-point best and one star survived the upload.
+
+### Loop 9 — Randomized solo shifts
+
+Start with a three-minute randomized shift at Port Alder. Test the traffic and scoring on the desktop and the JC4827W543 before adding longer shifts.
+
+- [ ] Add **Random shift** to Home. Let players choose an airport and day or night, then generate a fresh timetable offline. Keep the four existing career shifts and their records intact.
+- [ ] Offer **Rookie**, **Professional** and **Expert** difficulty. Increase traffic density and shorten decision windows as difficulty rises. Support **3, 5 and 10 minutes**.
+- [ ] Keep the generated timetable for **Retry** and **Watch replay**. Start a new shift to generate different traffic.
+- [ ] Check runway spacing, fuel deadlines and whether all flights can finish. Replay a perfect route at 15, 30 and 60 simulated FPS. Keep the original seven-flight shift as a 700-point regression test.
+- [ ] Show the personal best for the chosen difficulty and duration on the report. Save these records locally in Preferences/NVS. Watching a replay leaves them unchanged.
+- [ ] Test all nine difficulty and duration combinations on desktop. On the board, check a full ten-minute run, retry, replay, memory use and score recovery after restart.
+
+**Done when** players can finish a randomized shift, retry the same traffic with a different strategy and recover their personal best after a restart.
+
+### Loop 10 — Additional emergencies and dynamic weather
+
+- [ ] Add new emergency scenarios with distinct pilot calls, captions and controller decisions. Start with a medical priority arrival and a runway obstruction.
+- [ ] Let changing storms affect routes and runway availability during selected shifts. Show developing hazards in the forecast and give players time to react.
+- [ ] Preserve weather and emergency timing on retry and replay. Check that a safe route exists and that warnings remain clear with the speaker muted.
+
+**Done when** players can resolve an emergency while routing other traffic around a storm, then watch the same events in replay.
+
+### Loop 11 — Airport editor and downloadable airports
+
+- [ ] Build a desktop editor for coastlines, terminals, roads and night lighting around runway 07. Preview day and night maps at 480 × 272.
+- [ ] Export a shareable airport pack and load it from microSD. Validate the pack before activation and retain the built-in airports if a file is missing or damaged.
+- [ ] Before supporting movable runways, check that approaches, aircraft tracks, conflict markers and spoken runway numbers follow the new layout.
+
+**Done when** a viewer can download a custom airport, load it on the JC4827W543 and play a shift without recompiling the firmware.
+
+### Loop 12 — Wi-Fi multiplayer for two controllers
+
+- [ ] Connect two boards over local Wi-Fi. Give one player approach control and the other tower control, with an explicit handoff for each arrival.
+- [ ] Keep flight positions, clearances, runway occupancy and the team score synchronized. Prevent conflicting orders and show who controls each flight.
+- [ ] Test delayed messages, disconnection and reconnection during an active approach. Preserve offline single-player modes.
+
+**Done when** two players can hand off flights, complete a shared shift and see the same final score on both boards.
+
+### Loop 13 — Cinematic presentation and final polish
+
+- [ ] Add a short, skippable airport introduction, smoother transitions and an end-of-shift highlight using the recorded commands.
+- [ ] Review typography, touch targets, day and night contrast, warning clarity and radio levels on the physical display and speaker.
+- [ ] Recheck frame rate, memory and flash use on the busiest scenarios. Run the desktop regression suite and verify the release build with Arduino Maker Workshop profile `atc-jc4827w543`.
+
+**Done when** a first-time player can start a shift, understand the report and replay a key decision, with responsive controls and clear audio throughout.
 
 ## First shift test case
 
@@ -293,4 +335,4 @@ Each episode should finish with a demonstration viewers can reproduce on their o
 3. Direct traffic with a fingertip.
 4. Give pilots a voice through the speaker.
 5. Play a complete three-minute shift.
-6. Challenge subscribers to beat the same rush-hour scenario.
+6. Play a randomized rush-hour shift and retry it with a different strategy.
