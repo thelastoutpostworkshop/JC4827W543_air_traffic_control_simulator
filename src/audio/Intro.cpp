@@ -1,82 +1,76 @@
 #include "Intro.h"
+#include <algorithm>
 #include <iterator>
+#include <type_traits>
 
 namespace cue {
 namespace {
-// Times are in 10 ms blocks. The quieter second string rings slightly
-// sharp. The upper partials fade much faster than the body of each key.
-struct Note { int onset; float hz, gain; };
-constexpr Note keys[] = {
-    {6, 440, 6000}, {36, 659.26f, 4800}, {60, 739.99f, 5300}, {110, 880, 5650}
-};
-struct Partial { float ratio, gain; int attack; float decay; };
-constexpr Partial bell[] = {
-    {0.499f, .45f, 2, 23},
-    {1.000f, .77f, 1, 41}, {1.003f, .31f, 6, 51},
-    {2.002f, .42f, 1, 23}, {3.008f, .23f, 1, 12},
-    {4.026f, .12f, 1,  7}, {6.740f, .16f, 1,  4}
+struct Note { float hz, gain; int release; };
+constexpr Note notes[] = {
+    // The opening B flat pairs a 116 Hz sub-octave with 233 and 466 Hz
+    // so the low note carries on the board's small speaker.
+    {233.08f, 3650, 123},
+    {349.23f, 4830, 204},
+    {311.13f, 3400, 239},
+    {466.16f, 6310, 348},
+    {440.00f, 3390, 375},
+    {349.23f, 5870, 441},
 };
 
-// Let the open fifth swell underneath the keys, then fill in D major.
-struct Pad { int onset; float hz, gain; int attack; float decay; };
-constexpr Pad harmony[] = {
-    {0, 146.83f, 2100, 24, 61}, {0, 220, 1640, 28, 65},
-    {3, 294.12f, 1400, 41, 59}, {37, 330.1f, 1120, 28, 39},
-    {108, 146.63f, 2900, 7, 55}, {109, 220.30f, 2040, 9, 47},
-    {110, 293.66f, 2550, 5, 43}, {111, 370.2f, 1850, 8, 50},
-    {114, 587.33f, 1200, 13, 47}, {118, 660.3f, 800, 17, 41}
+// Ratios are relative to each note. The struck partials die away first.
+// A zero decay lets the softer, slightly detuned body swell until release.
+struct Partial { float ratio, gain; int attack, decay; };
+constexpr Partial tone[] = {
+    {0.4996f, .43f,  3, 78}, {0.5010f, .30f,  8, 95},
+    {1.0000f, .59f,  1, 36}, {1.0030f, .28f,  5, 40},
+    {2.0005f, .39f,  1, 28}, {2.0038f, .23f,  9, 42},
+    {3.0070f, .17f,  1, 17}, {4.0050f, .20f,  2, 23},
+    {5.0120f, .13f,  1, 11}, {6.7310f, .08f,  1,  8},
+    {0.5019f, .17f, 36,  0}, {0.9966f, .19f, 70,  0},
+    {1.0000f, .58f, 19,  0}, {1.0077f, .14f, 52,  0},
+    {1.9920f, .14f, 31,  0}, {2.0042f, .19f, 24,  0},
+    {3.0030f, .16f, 30,  0}, {4.0070f, .13f, 30,  0},
+    {0.2504f, .32f, 26, 78}, {0.4977f, .21f, 21,  0},
+    {1.4998f, .21f, 17, 47}, {1.5032f, .13f, 38,  0},
+    {2.5000f, .08f, 28, 27}, {3.9850f, .075f, 62, 0}
 };
 
-float flyby(int t) {
-    const float offset = (t - 104) / 32.0f;
-    return 1.0f / (1 + offset * offset);
-}
-
-float fade(int t) {
-    if (t < 5) return t / 5.0f;
-    if (t > Intro::blocks - 50) return (Intro::blocks - t) / 50.0f;
-    return 1;
+float smooth(float t) {
+    t = std::clamp(t, 0.f, 1.f);
+    return t * t * (3 - 2 * t);
 }
 } // namespace
 
 void Intro::start() {
-    constexpr int count = std::size(keys) * std::size(bell) + std::size(harmony);
-    static_assert(sizeof(voices) / sizeof(Voice) == count);
-    int index = 0;
-    auto add = [&](int onset, float hz, float gain, int attack, float decay) {
-        const float pitch = 2 * sinf(3.14159265f * hz / sampleRate);
-        voices[index++] = {0, 1, pitch, 0, gain / attack, expf(-1 / decay), onset, attack};
-    };
-    for (auto note : keys)
-        for (auto partial : bell)
-            add(note.onset, note.hz * partial.ratio, note.gain * partial.gain,
-                partial.attack, partial.decay);
-    for (auto pad : harmony) add(pad.onset, pad.hz, pad.gain, pad.attack, pad.decay);
+    static_assert(std::size(notes) == std::size(onsets));
+    static_assert(std::extent_v<decltype(voices), 0> == std::size(notes));
+    static_assert(std::extent_v<decltype(voices), 1> == std::size(tone));
+    for (auto& note : voices)
+        for (auto& v : note) v = {0, 1, 0};
     remaining = blocks;
     stopping = false;
-    noise = 1;
-    air = body = rumble = 0;
     cursor = 0;
     reflection = 0;
     for (auto& sample : echo) sample = 0;
 }
 
-// Three soft reflections at 35, 54 and 77 ms give the keys some room.
-// Keep only the reverb at 8 kHz, averaging in and interpolating back out.
+// Diffuse the tail with four reflections. Keep the delay line at 8 kHz
+// and interpolate the return so the direct sound stays at 48 kHz.
 void Intro::addSpace() {
-    static_assert(sampleRate % 8000 == 0);
     constexpr int stride = sampleRate / 8000;
+    static_assert(sampleRate % 8000 == 0 && frames % stride == 0);
     for (int i = 0; i < frames; i += stride) {
-        const float next = echo[(cursor + delay - 277) % delay] +
-                           echo[(cursor + delay - 431) % delay] + echo[cursor];
+        const float next = echo[(cursor + delay - 359) % delay] +
+                           echo[(cursor + delay - 661) % delay] -
+                           echo[(cursor + delay - 971) % delay] + echo[cursor];
         const float step = (next - reflection) / stride;
         float sum = 0;
         for (int j = i; j < i + stride; ++j) {
             sum += mono[j];
-            mono[j] += .22f * reflection;
+            mono[j] += .24f * reflection;
             reflection += step;
         }
-        echo[cursor] = int16_t(sum / stride + .27f * next);
+        echo[cursor] = int16_t(std::clamp(sum / stride + .231f * next, -32767.f, 32767.f));
         reflection = next;
         if (++cursor == delay) cursor = 0;
     }
@@ -89,44 +83,50 @@ void Intro::render(Block& out, int level) {
     }
     const int block = blocks - remaining;
     for (auto& sample : mono) sample = 0;
-    for (auto& v : voices) {
-        const int age = block - v.onset;
-        if (age < 0 || (age >= v.attack && v.level < 0.5f)) continue;
-        const float target = age < v.attack ? v.level + v.rise : v.level * v.decay;
-        const float step = (target - v.level) / frames;
-        float x = v.x, y = v.y, gain = v.level;
-        // A coupled oscillator keeps its phase across blocks. Only the
-        // gains need interpolation, with no trig in the sample loop.
-        for (auto& sample : mono) {
-            sample += x * gain;
-            x += v.pitch * y;
-            y -= v.pitch * x;
-            gain += step;
+    for (size_t n = 0; n < std::size(notes); ++n) {
+        const Note& note = notes[n];
+        const int age = block + 1 - onsets[n];
+        const int tail = block + 1 - note.release;
+        if (age <= 0 || tail > 32) continue;
+        const float release = 1 - smooth(tail / 32.f);
+        const float swell = .76f + .24f * smooth(float(age) / (note.release - onsets[n]));
+        const float vibrato = .0036f * smooth(age / 26.f) * sinf(.31f * age);
+        for (size_t p = 0; p < std::size(tone); ++p) {
+            const Partial& partial = tone[p];
+            auto& v = voices[n][p];
+            const float attack = smooth(float(age) / (partial.attack + 7));
+            const float envelope = partial.decay ?
+                expf(-float(std::max(0, age - partial.attack)) / partial.decay) : swell;
+            const float target = note.gain * partial.gain * attack * envelope * release;
+            if (target < .1f && v.level < .1f) continue;
+            // Let only the sustained partials drift gently after the strike.
+            float hz = note.hz * partial.ratio;
+            if (!partial.decay)
+                hz *= 1 + vibrato + .0018f * sinf(age * .046f + p * 3.7f);
+            const float pitch = 2 * sinf(3.14159265f * hz / sampleRate);
+            // Hold phase across blocks and interpolate gain between control points.
+            float x = v.x, y = v.y, gain = v.level;
+            const float step = (target - gain) / frames;
+            for (auto& sample : mono) {
+                sample += x * gain;
+                x += pitch * y;
+                y -= pitch * x;
+                gain += step;
+            }
+            v = {x, y, target};
         }
-        v.x = x;
-        v.y = y;
-        v.level = target;
     }
-
     addSpace();
-    // The air brightens, then softens as the aircraft passes the tower.
-    const float gain = (level < 0 ? 0 : level > 5 ? 5 : level) / 3.0f;
-    float wind = flyby(block), volume = gain * fade(block);
-    const float windStep = (flyby(block + 1) - wind) / frames;
-    const float fadeStep = ((stopping ? 0 : gain * fade(block + 1)) - volume) / frames;
+    const float gain = std::clamp(level, 0, 5) / 3.f;
+    float volume = gain * smooth(remaining / 54.f);
+    const float end = stopping ? 0.f : gain * smooth((remaining-1) / 54.f);
+    const float step = (end - volume) / frames;
     for (int i = 0; i < frames; ++i) {
-        noise = 1664525u * noise + 1013904223u;
-        const float white = float(int(noise >> 16) - 32768);
-        const float cutoff = .046f + .145f * wind;
-        air += cutoff * (white - air);
-        body += cutoff * (air - body);
-        rumble += .020f * (body - rumble);
-        const int16_t pcm = int16_t((mono[i] + .19f * wind * (body - rumble)) * volume);
+        const int16_t pcm = int16_t(std::clamp(mono[i] * volume, -32767.f, 32767.f));
         out[i] = {pcm, pcm};
-        wind += windStep;
-        volume += fadeStep;
+        volume += step;
     }
     remaining = stopping ? 0 : remaining - 1;
-    if (!active()) out[frames - 1] = {0, 0};
+    if (!active()) out[frames-1] = {0, 0};
 }
 } // namespace cue

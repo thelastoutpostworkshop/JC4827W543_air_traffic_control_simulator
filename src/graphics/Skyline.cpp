@@ -161,10 +161,9 @@ void skyline(Canvas& g,int scenario) {
 
 void animateSky(Canvas& g,int scenario,uint32_t ms) {
     const bool night=scenario%2;
-    // Each stripe lights up on a note. The fourth brings up the landing light.
-    constexpr int beats[]={60,360,600};
+    // The first three notes illuminate the stripes and the last lights the nose.
     for (int i=0;i<3;++i) {
-        const int age=int(ms)-beats[i];
+        const int age=int(ms)-cue::Intro::onsets[i]*10;
         const Color tint=age<0?rgb(0x285570):mix(0xffffff,0x40dcff,std::min(100,age/3));
         g.line(16+i*6,20,21+i*6,12,tint,3);
         glow(g,{19.f+i*6,16},9,ice,.65f*pulse(age,60,110));
@@ -193,7 +192,7 @@ void animateSky(Canvas& g,int scenario,uint32_t ms) {
         }
     }
 
-    const float t=std::min(1.f,ms/2200.f);
+    const float t=std::min(1.f,ms/(IntroMs-500.f));
     const float p=t*(1+t*(1-t)); // rolling start, easing to rest
     const float scale=.35f+.65f*p;
     const float angle=(.18f-.60f*p)*(1-p);
@@ -203,7 +202,8 @@ void animateSky(Canvas& g,int scenario,uint32_t ms) {
     const int beat=phase%1600;
     const float strobe=pulse(beat,1140,110)+pulse(beat,1350,85);
     glow(g,jet.at(350,73),8,rgb(0xff6540),strobe);
-    glow(g,jet.at(429,36),12,ice,pulse(ms,1250,360));
+    const float landing=pulse(ms,cue::Intro::onsets.back()*10+100,430);
+    glow(g,jet.at(429,36),12,ice,landing);
     glow(g,{274,22},10,rgb(0xff473e),pulse(beat,330,300));
     g.dot(274,22,1.2f,ice);
     // A traveling band of approach lights leaves the menu buttons stationary.

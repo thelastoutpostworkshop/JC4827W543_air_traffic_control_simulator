@@ -1,33 +1,28 @@
 #pragma once
 
 #include "Cue.h"
+#include <array>
 
 namespace cue {
 class Intro {
 public:
-    static constexpr int blocks = 270;  // 2.7 s at 10 ms per block
+    static constexpr int blocks = 500;  // Five seconds in 10 ms audio blocks
+    static constexpr std::array onsets{0, 21, 216, 249, 354, 384};
     void start();
     bool active() const { return remaining > 0; }
-    // Fade out over the next block so a touch never cuts a note in half.
-    void stop() { stopping = true; }
+    void stop() { stopping = true; }  // Release smoothly over the next block.
     void render(Block& out, int level = 3);
 
 private:
-    struct Voice {
-        float x, y, pitch;
-        float level, rise, decay;
-        int onset, attack;
-    };
-    void addSpace();
-    Voice voices[38];
+    struct Oscillator { float x, y, level; };
+    Oscillator voices[onsets.size()][24];
     float mono[frames];
-    static constexpr int delay = 613;
+    static constexpr int delay = 1493;
     int16_t echo[delay];
     int cursor;
     float reflection;
+    void addSpace();
     int remaining = 0;
     bool stopping = false;
-    uint32_t noise;
-    float air, body, rumble;
 };
 } // namespace cue

@@ -6,7 +6,7 @@ Run the tower at Port Alder or Lake Haven on the 480 × 272 **JC4827W543**. Choo
 | --- | --- |
 | ![Home screen with the Port Alder day shift selected](docs/home.png) | ![Night radar with illuminated roads and WJA217 queued behind ACA452](docs/lake-night.png) |
 
-At startup the airliner climbs over the tower to a 2.7-second theme. **Tap any control to skip straight to your choice**, or tap the sky to skip without selecting anything. Once the plane settles, tap it to replay the intro. Returning Home keeps the lights moving without repeating the music. The board generates the sound locally and follows the current volume and mute settings.
+At startup the airliner climbs over the tower to a five-second melody. The ESP32 synthesizes each note and its reverberation live. **Tap any control to skip straight to your choice**, or tap the sky to skip without selecting anything. Once the plane settles, tap it to replay the intro. Returning Home keeps the lights moving without repeating the music. The theme follows the volume and mute settings and works without an SD card.
 
 For a first game, try [Port Alder by day](#play-a-three-minute-shift). For free play and [Mayday](#handle-a-mayday), choose **Practice**. Tap **Drills → Home** or **Shift menu → Home** to change airports. Leaving a live shift discards that run. Practice and the drills always use the original Port Alder map.
 

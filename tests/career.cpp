@@ -77,22 +77,26 @@ void screenFlow() {
 
     paint(true,true);
     const Pixels opening=panel;
-    for (int i=0;i<98;++i) {
-        advance(33);
+    for (uint32_t t=0;t<IntroMs;t+=33) {
+        advance(std::min<uint32_t>(33,IntroMs-t));
         assert(std::equal(opening.begin()+Width*PortTab.y,opening.end(),panel.begin()+Width*PortTab.y));
         display.changed.visit([](Box b){ assert(b.y<PortTab.y); });
     }
-    assert(ui.homeMs>IntroMs && panel!=opening);
+    assert(ui.homeMs==IntroMs && panel!=opening);
     const Pixels idle=panel;
+    advance(SkyPeriodMs-1);
+    assert(ui.homeMs==IntroMs+SkyPeriodMs-1);
+    advance(1);
+    assert(ui.homeMs==IntroMs && panel==idle);
     advance(123456);
-    assert(!ui.elapsed() && !ui.com.active() && panel!=idle && ui.homeMs>=IntroMs);
+    assert(!ui.elapsed() && !ui.com.active() && panel!=idle && ui.homeMs==IntroMs+123456%SkyPeriodMs);
     const Pixels home=panel;
     advance(0);
     display.changed.visit([](Box){ assert(false); });
     assert(touch(CareerHome)==Action::Menu && ui.page==Page::Career);
     assert(touch(CareerBack)==Action::Menu && panel==home);
     assert(touch(HomeJet)==Action::Intro && ui.homeMs==0 && panel==opening);
-    advance(620);
+    advance(IntroMs-1);
     assert(touch(HomeJet)==Action::Changed && ui.homeMs==IntroMs);
     for (Box choice : {LakeTab,NightButton}) {
         assert(touch(HomeJet)==Action::Intro);
@@ -101,8 +105,9 @@ void screenFlow() {
     }
     assert(ui.choice==3 && panel!=home);
     assert(touch(HomeJet)==Action::Intro);
-    for (int i=0;i<46;++i) advance(67);
-    assert(ui.homeMs>=IntroMs && !ui.elapsed() && ui.com.muted);
+    constexpr uint32_t frames=(IntroMs+66)/67;
+    for (uint32_t i=0;i<frames;++i) advance(67);
+    assert(ui.homeMs==frames*67 && !ui.elapsed() && ui.com.muted);
     assert(touch(HomeJet)==Action::Intro);
     assert(touch(StartHome)==Action::Drill && ui.shift.scenario==3);
     assert(!ui.shift.ms && ui.homeMs==IntroMs);
