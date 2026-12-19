@@ -290,7 +290,11 @@ Start with a three-minute randomized shift at Port Alder. Test the traffic and s
 
 ### Loop 13 — Cinematic presentation and final polish
 
-- [ ] Add a short, skippable airport introduction, smoother transitions and an end-of-shift highlight using the recorded commands.
+- [x] Open on the selected airport with a skippable 2.7-second theme and animated climb. Keep every control live, allow a tap on the plane to replay, and leave the skyline animated when the music ends.
+- [x] Desktop tests passed for muted and full-volume playback, fading out at all 270 audio blocks, restarting the theme, idle animation, first-tap controls and partial redraws against full frames. The complete suite also passed with AddressSanitizer and UndefinedBehaviorSanitizer.
+- [x] Maker Workshop compiled and uploaded `atc-jc4827w543` to COM8 using 1,199,360 bytes of flash (91%) and 72,368 bytes of static RAM (22%). A startup capture measured 2,717 ms and the expected 268 nonzero I2S probe readings. Drawing and sending frames averaged 7.1 ms and peaked at 8.8 ms in the first three seconds. Full menu changes between day and night took up to 91.9 ms. The 300-point Port Alder record was restored.
+- [x] Charles confirmed clear music, a smooth climb and immediate Day or Night selection during a replay on the board.
+- [ ] Smooth the transitions between screens and add an end-of-shift highlight using the recorded commands.
 - [ ] Review typography, touch targets, day and night contrast, warning clarity and radio levels on the physical display and speaker.
 - [ ] Recheck frame rate, memory and flash use on the busiest scenarios. Run the desktop regression suite and verify the release build with Arduino Maker Workshop profile `atc-jc4827w543`.
 

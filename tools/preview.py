@@ -31,7 +31,7 @@ def build():
                     "tests/shift_track.cpp", "tests/shift_labels.cpp", "tests/weather.cpp",
                     "tests/label_motion.cpp", "tests/performance.cpp", "tests/diversion.cpp",
                     "tests/priority.cpp", "tests/mayday.cpp", "tests/timetables.cpp", "tests/recording.cpp",
-                    "tests/career.cpp",
+                    "tests/career.cpp", "tests/intro_audio.cpp",
                     *sources, "-o", target], cwd=ROOT, check=True)
     return launcher + [target]
 
@@ -94,7 +94,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--test", action="store_true", help="Run the scene checks and exit")
     parser.add_argument("--snapshot", type=Path, help="Write a PNG instead of opening a window")
-    parser.add_argument("--radio-demo", type=Path, help="Export a WAV sample of the three pilots")
+    samples = parser.add_mutually_exclusive_group()
+    samples.add_argument("--radio-demo", type=Path, help="Export a WAV sample of the three pilots")
+    samples.add_argument("--intro-demo", type=Path, help="Export the startup music as a WAV file")
     parser.add_argument("--ms", type=int, default=0)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--close-pair", action="store_true", help="Start two aircraft 20 pixels apart")
@@ -108,10 +110,11 @@ def main():
     if args.test:
         subprocess.run([*exe, "--test"], cwd=ROOT, check=True)
         return
-    if args.radio_demo:
+    if args.radio_demo or args.intro_demo:
         import wave
-        pcm = subprocess.check_output([*exe, "--radio-demo"], cwd=ROOT)
-        with wave.open(str(args.radio_demo), "wb") as wav:
+        demo = "--intro-demo" if args.intro_demo else "--radio-demo"
+        pcm = subprocess.check_output([*exe, demo], cwd=ROOT)
+        with wave.open(str(args.intro_demo or args.radio_demo), "wb") as wav:
             wav.setparams((2, 2, 48000, 0, "NONE", "uncompressed"))
             wav.writeframes(pcm)
         return

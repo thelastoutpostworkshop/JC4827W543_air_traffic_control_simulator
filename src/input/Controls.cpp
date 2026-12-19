@@ -116,7 +116,15 @@ void Controls::cancel() {
 }
 
 bool Controls::advance(uint32_t deltaMs) {
-    if (page!=Page::Radar) return false;
+    if (page!=Page::Radar) {
+        // Keep the lights cycling without advancing traffic or replaying the intro.
+        if (page==Page::Home) {
+            const uint32_t untilWrap=IntroMs+SkyPeriodMs-homeMs;
+            if (deltaMs<untilWrap) homeMs+=deltaMs;
+            else homeMs=IntroMs+(deltaMs-untilWrap)%SkyPeriodMs;
+        }
+        return false;
+    }
     if (inShift()) {
         if (shift.finished() || (watching && paused)) return false;
         const uint32_t before=shift.revision;
@@ -368,12 +376,19 @@ Action Controls::shiftPress(int x,int y) {
     return Action::ShiftOrder;
 }
 
-void Controls::home() {
+void Controls::home(bool intro) {
     reset();
     page=Page::Home;
+    homeMs=intro?0:IntroMs;
 }
 
 Action Controls::menuPress(int x,int y) {
+    const bool skip=page==Page::Home && homeMs<IntroMs;
+    if (skip) homeMs=IntroMs; // The same touch can still activate any menu button.
+    else if (page==Page::Home && HomeJet.contains(x,y)) {
+        homeMs=0;
+        return Action::Intro;
+    }
     if (page==Page::Career) {
         if (!CareerBack.contains(x,y)) return Action::None;
         page=Page::Home;
@@ -386,7 +401,7 @@ Action Controls::menuPress(int x,int y) {
         startDrill(StartHome.contains(x,y)?Drill::Shift:Drill::Practice);
         held=true;
         return Action::Drill;
-    } else return Action::None;
+    } else return skip?Action::Changed:Action::None;
     return Action::Menu;
 }
 

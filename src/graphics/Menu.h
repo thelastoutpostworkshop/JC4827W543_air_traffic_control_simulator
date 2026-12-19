@@ -3,6 +3,7 @@
 
 namespace atc {
 void skyline(Canvas& g,int scenario);
+void animateSky(Canvas& g,int scenario,uint32_t ms);
 void drawMenu(Canvas& g,const Controls& ui);
 void homeShortcut(Canvas& g,bool inShift);
 void replayBar(Canvas& g,const Controls& ui);

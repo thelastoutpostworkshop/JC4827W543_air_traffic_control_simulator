@@ -32,17 +32,18 @@ void RadarApp::begin() {
     }
     ui_.storageOK=logbook::load(ui_.career);
     ui_.choice=ui_.career.last;
-    ui_.home();
+    ui_.home(true);
     const auto& c=ui_.career;
     Serial.printf("[career] load=%s shifts=%lu last=%d best=%d,%d,%d,%d stars=%d rank=%s\n",
         ui_.storageOK?"ok":"failed",(unsigned long)c.shifts,c.last,c.best[0],c.best[1],
         c.best[2],c.best[3],c.total(),c.rank());
-    screen_.begin();
+    // Home builds its own sky cache. Defer the first radar map until play.
     refresh(true);
+    board::startIntro();
     lastMs_=statsMs_=millis();
+    frames_=maxFrameUs_=totalFrameUs_=0;
     nextFrameUs_=micros()+FrameUs;
     ready_=true;
-    board::acknowledge(); // One ready chime lets us check sound without a touch.
     Serial.println("[atc] Tower online. Select an airport and shift, or tap Practice for drills.");
 }
 
@@ -100,10 +101,11 @@ void RadarApp::logStats(uint32_t now) {
     if (target_>=0) {
         Serial.printf("[test] targets passed %d/5\n",target_);
     } else if (ui_.page!=Page::Radar) {
-        Serial.printf("[menu] %s %s %s best=%d stars=%d shifts=%lu saved=%d heap=%lu psram=%lu\n",
+        Serial.printf("[menu] %s %s %s best=%d stars=%d shifts=%lu saved=%d heap=%lu psram=%lu draw+send=%.1f ms max=%.1f ms\n",
             ui_.page==Page::Home?"Home":"Career",airportName(ui_.choice),shiftName(ui_.choice),
             ui_.career.best[ui_.choice],ui_.career.total(),(unsigned long)ui_.career.shifts,
-            int(ui_.storageOK),(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram());
+            int(ui_.storageOK),(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram(),
+            frames_?0.001f*totalFrameUs_/frames_:0.f,0.001f*maxFrameUs_);
     } else if (frames_) {
         const Flight* f=ui_.selected<0?nullptr:&ui_.traffic.flights[ui_.selected];
         Serial.printf("[atc] time=%lu ms flight=%s hdg=%d alt=%d spd=%d fps=%.1f draw+send=%.1f ms max=%.1f ms heap=%lu psram=%lu wx=%s\n",
@@ -156,6 +158,7 @@ void RadarApp::update() {
         if (pressed) testTap(x,y);
     } else {
         if (pressed) {
+            if (ui_.page==Page::Home) board::stopIntro();
             armingTest_=ui_.page==Page::Radar && !ui_.watching && x<135 && y<MapTop &&
                         !(ui_.inShift() && ui_.shift.finished());
             pressedMs_=now;
@@ -188,6 +191,7 @@ void RadarApp::update() {
                 if (down) ignoreContact_=true;
             }
             Action action=ignoreContact_?Action::None:ui_.sample(down,x,y,now);
+            if (action==Action::Intro) board::startIntro();
             if (action==Action::Selected || action==Action::Issued || action==Action::Cleared ||
                 action==Action::ShiftOrder || action==Action::Menu || action==Action::Playback)
                 board::acknowledge();

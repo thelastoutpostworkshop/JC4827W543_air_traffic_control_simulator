@@ -6,6 +6,8 @@ Run the tower at Port Alder or Lake Haven on the 480 × 272 **JC4827W543**. Choo
 | --- | --- |
 | ![Home screen with the Port Alder day shift selected](docs/home.png) | ![Night radar with illuminated roads and WJA217 queued behind ACA452](docs/lake-night.png) |
 
+At startup the airliner climbs over the tower to a 2.7-second theme. **Tap any control to skip straight to your choice**, or tap the sky to skip without selecting anything. Once the plane settles, tap it to replay the intro. Returning Home keeps the lights moving without repeating the music. The board generates the sound locally and follows the current volume and mute settings.
+
 For a first game, try [Port Alder by day](#play-a-three-minute-shift). For free play and [Mayday](#handle-a-mayday), choose **Practice**. Tap **Drills → Home** or **Shift menu → Home** to change airports. Leaving a live shift discards that run. Practice and the drills always use the original Port Alder map.
 
 ## Choose a shift
@@ -238,6 +240,7 @@ From the repository root, use Python 3 with a C++17 compiler (`g++` or `clang++`
 ```sh
 python tools/preview.py --test
 python tools/preview.py --home
+python tools/preview.py --intro-demo out/intro.wav
 python tools/preview.py
 python tools/preview.py --shift
 python tools/preview.py --close-pair
@@ -245,7 +248,7 @@ python tools/preview.py --radio-demo out/pilots.wav
 python tools/preview.py --ms 7000 --flight ACA452 --snapshot out/arrival.png
 ```
 
-Use the mouse to tap, drag and hold. Choose `--home` for the airport selection screen. With no arguments the preview starts in practice. The preview shares the simulation, input logic and drawing code with the board. Desktop career scores last for one session. The interactive desktop window shows captions silently. Use `--radio-demo` to export a 48 kHz stereo sample using the board's mixer. Physical touch and the developer-mode long press run on hardware. Choose `--flight check` for a static preview of the test pattern.
+Use the mouse to tap, drag and hold. Choose `--home` for the animated airport selection screen. With no arguments the preview starts in practice. The preview shares the simulation, input logic and drawing code with the board. Desktop career scores last for one session. The interactive desktop window is silent. Use `--intro-demo` for the theme or `--radio-demo` for pilot voices. Both export 48 kHz stereo WAV files. Physical touch and the developer-mode long press run on hardware. Choose `--flight check` for a static preview of the test pattern.
 
 The tests compare timed flight commands and a hold, takeoff and landing sequence at 15, 30 and 60 FPS. They also check runway availability at the exact 16-second limit and one tick later, queue advancement, closed holding paths, route prediction, touchscreen controls, label placement, partial redraw, WAV parsing, readback order, gain, mute, low fuel, the command queue and both audio cues.
 

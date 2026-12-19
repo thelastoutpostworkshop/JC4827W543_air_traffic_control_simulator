@@ -1,5 +1,6 @@
 #include "Menu.h"
 #include <algorithm>
+#include <cmath>
 
 namespace atc {
 namespace {
@@ -44,9 +45,45 @@ void tower(Canvas& g,bool night) {
     g.line(266,61,285,61,rgb(0x357198));
 }
 
-// The airliner banks slightly on climb-out. Layer the far wing behind
-// the cabin and the near engine below it to keep the silhouette legible.
-void airliner(Canvas& g,bool night) {
+float pulse(int ms,int peak,int width) {
+    return std::max(0.f,1.f-std::abs(ms-peak)/float(width));
+}
+
+void glow(Canvas& g,Point p,int r,Color tint,float level) {
+    if (level<=0) return;
+    for (int j=-r;j<=r;++j) for (int i=-r;i<=r;++i) {
+        const float a=1.f-float(i*i+j*j)/(r*r);
+        if (a>0) g.pixel(int(p.x+.5f)+i,int(p.y+.5f)+j,tint,int(214*level*a*a*a));
+    }
+}
+
+// Scale the original vector artwork around the wing root. Keeping the
+// transform in floating point preserves the window spacing during the climb.
+struct Jet {
+    Canvas& canvas;
+    Point center;
+    float scale,c,s;
+    Point at(float x,float y) const {
+        x-=377;
+        y-=50;
+        return {center.x+x*c-y*s,center.y+y*c+x*s};
+    }
+    template<int N> void fill(const Point (&shape)[N],Color color) {
+        Point pts[N];
+        for (int i=0;i<N;++i) pts[i]=at(shape[i].x,shape[i].y);
+        silhouette(canvas,pts,color);
+    }
+    void line(float x,float y,float u,float v,Color color,float width) {
+        const Point a=at(x,y),b=at(u,v);
+        canvas.line(a.x,a.y,b.x,b.y,color,width*scale);
+    }
+    void dot(float x,float y,float r,Color color) {
+        const Point p=at(x,y);
+        canvas.dot(p.x,p.y,r*scale,color);
+    }
+};
+
+void airliner(Jet& g,bool night) {
     const Color shade=rgb(0x102a48),hull=night?rgb(0x83bcd5):rgb(0xf2faff);
     constexpr Point wing[]={{381,42},{338,29},{346,28},{397,39}};
     constexpr Point fin[]={{341,51},{324,31},{331,30},{357,47}};
@@ -56,15 +93,15 @@ void airliner(Canvas& g,bool night) {
                              {414,42},{369,54},{346,57}};
     constexpr Point nearWing[]={{386,43},{406,40},{359,72},{350,73},{374,50}};
     constexpr Point tail[]={{342,52},{354,51},{328,66},{324,66}};
-    silhouette(g,wing,shade);
-    silhouette(g,fin,rgb(0x137fa1));
+    g.fill(wing,shade);
+    g.fill(fin,rgb(0x137fa1));
     g.line(332,37,342,42,ice,2);
-    silhouette(g,body,hull);
-    silhouette(g,belly,shade);
+    g.fill(body,hull);
+    g.fill(belly,shade);
     g.line(414,34,422,32,ink,1.8f);
     for (int i=0;i<15;++i) g.dot(352+4*i,51-i*1.06f,0.95f,shade);
-    silhouette(g,tail,shade);
-    silhouette(g,nearWing,shade);
+    g.fill(tail,shade);
+    g.fill(nearWing,shade);
     g.line(350,73,358,71,rgb(0x43e8ed),1.4f);
     g.line(386,54,399,51,ink,6);
     g.line(386,52,398,49,hull,1.6f);
@@ -114,12 +151,64 @@ void skyline(Canvas& g,int scenario) {
     g.rect({284,94,52,2},ink);
     for (int i=0;i<13;++i) g.rect({282+5*i,98,3,1},gold);
     for (int x=248;x<480;x+=9) g.dot(x,103,1,x%2?gold:ice);
-    airliner(g,night);
     // Grade the left of the sky for the white title and rank.
     for (int x=0;x<266;++x) {
         const int alpha=x<226?238-x/3:163*(266-x)/40;
         for (int y=0;y<109;++y) g.pixel(x,y,ink,alpha);
     }
     g.clip();
+}
+
+void animateSky(Canvas& g,int scenario,uint32_t ms) {
+    const bool night=scenario%2;
+    // Each stripe lights up on a note. The fourth brings up the landing light.
+    constexpr int beats[]={60,360,600};
+    for (int i=0;i<3;++i) {
+        const int age=int(ms)-beats[i];
+        const Color tint=age<0?rgb(0x285570):mix(0xffffff,0x40dcff,std::min(100,age/3));
+        g.line(16+i*6,20,21+i*6,12,tint,3);
+        glow(g,{19.f+i*6,16},9,ice,.65f*pulse(age,60,110));
+    }
+    const int phase=ms%SkyPeriodMs;
+    if (night) {
+        // A brief meteor above the mountains, away from the title and moon.
+        const float light=pulse(phase,580,510);
+        if (light>0) {
+            const Point head={426-phase*.10f,3+phase*.031f};
+            for (int i=0;i<35;++i) {
+                const float y=head.y-i*.31f;
+                const int alpha=int(7*(35-i)*light);
+                const int x=int(head.x)+i;
+                g.pixel(x,int(y),ice,int(alpha*(1-(y-int(y)))));
+                g.pixel(x,int(y)+1,ice,int(alpha*(y-int(y))));
+            }
+            glow(g,head,4,ice,light);
+        }
+    } else {
+        for (int i=0;i<3;++i) {
+            const int age=(phase+i*1600)%SkyPeriodMs;
+            const int x=449-age/23,y=13+9*i;
+            const int alpha=105*pulse(age,2400,2400);
+            for (int j=-25;j<=25;++j) g.pixel(x+j,y,ice,alpha*(25-std::abs(j))/25);
+        }
+    }
+
+    const float t=std::min(1.f,ms/2200.f);
+    const float p=t*(1+t*(1-t)); // rolling start, easing to rest
+    const float scale=.35f+.65f*p;
+    const float angle=(.18f-.60f*p)*(1-p);
+    Jet jet{g,{232+145*p,85-35*p+4*sinf(6.2831853f*p)},scale,
+            scale*cosf(angle),scale*sinf(angle)};
+    airliner(jet,night);
+    const int beat=phase%1600;
+    const float strobe=pulse(beat,1140,110)+pulse(beat,1350,85);
+    glow(g,jet.at(350,73),8,rgb(0xff6540),strobe);
+    glow(g,jet.at(429,36),12,ice,pulse(ms,1250,360));
+    glow(g,{274,22},10,rgb(0xff473e),pulse(beat,330,300));
+    g.dot(274,22,1.2f,ice);
+    // A traveling band of approach lights leaves the menu buttons stationary.
+    const int head=228+(phase%2400)/8;
+    for (int x=248;x<Width;x+=9)
+        glow(g,{float(x),103},6,x%2?gold:ice,pulse(x,head,36));
 }
 } // namespace atc

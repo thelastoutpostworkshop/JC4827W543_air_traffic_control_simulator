@@ -34,6 +34,7 @@ void testAudio() {
     }
 }
 
+void testIntroAudio();
 void testTraffic();
 void testRunway();
 void testWave();
@@ -297,6 +298,7 @@ void testAlerts() {
 
 void test(Screen screen) {
     testAudio();
+    testIntroAudio();
     testWave();
     testRadio();
     testLiveRadio();
@@ -315,6 +317,7 @@ void test(Screen screen) {
     testTimetables();
     testRecording();
     testCareer();
+    fprintf(stderr,"Passed intro levels, release, replay, animation and immediate menu taps.\n");
     fprintf(stderr,"Passed Lake Haven runway 12, PASS timing, weather interlocks and radio.\n");
     fprintf(stderr,"Passed airport menus, four shift schedules, career saves and instant replays.\n");
     fprintf(stderr,"Passed Mayday priority, runway inspection, reopening and emergency replay.\n");
@@ -548,6 +551,16 @@ int main(int argc,char** argv) {
     _setmode(_fileno(stdout),_O_BINARY);
 #endif
     radio::loadEmbedded();
+    if (argc>1 && strcmp(argv[1],"--intro-demo")==0) {
+        cue::Intro intro;
+        intro.start();
+        while (intro.active()) {
+            cue::Block block;
+            intro.render(block);
+            fwrite(block,sizeof(block),1,stdout);
+        }
+        return 0;
+    }
     if (argc>1 && strcmp(argv[1],"--radio-demo")==0) {
         radio::Radio com;
         com.say("ACA452",radio::Call::Inbound);
@@ -564,7 +577,7 @@ int main(int argc,char** argv) {
     Controls ui;
     ui.reset(argc>1 && strcmp(argv[1],"--close-pair")==0);
     if (argc>1 && strcmp(argv[1],"--shift")==0) ui.startDrill(Drill::Shift);
-    if (argc>1 && strcmp(argv[1],"--home")==0) ui.home();
+    if (argc>1 && strcmp(argv[1],"--home")==0) ui.home(true);
     unsigned ms,previous=0; int selected,x,y;
     std::vector<unsigned char> rgb8(Width*Height*3);
     while (scanf("%u%d%d%d",&ms,&selected,&x,&y)==4) {

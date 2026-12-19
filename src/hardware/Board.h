@@ -15,7 +15,9 @@ void presentTileRun(const uint16_t* frame, int x, int y, int w, int h);
 // Returns the current contact state. Coordinates are valid while down.
 bool touch(int &x, int &y);
 
-// Queue the short radio cue or a longer speaker check. Neither waits for I2S.
+// All sounds share the nonblocking I2S stream.
+void startIntro();
+void stopIntro();
 void acknowledge();
 void testSpeaker();
 void service();

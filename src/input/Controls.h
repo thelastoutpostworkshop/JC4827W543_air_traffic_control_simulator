@@ -1,6 +1,7 @@
 #pragma once
 #include "../simulation/Conflict.h"
 #include "../audio/Radio.h"
+#include "../audio/Intro.h"
 #include "../gameplay/Shift.h"
 #include "../gameplay/Career.h"
 #include "../gameplay/Recording.h"
@@ -9,7 +10,7 @@
 
 namespace atc {
 enum class Field { None, Heading, Altitude, Speed };
-enum class Action { None, Changed, Choose, Selected, Issued, Cleared, Drill, ShiftOrder, Menu, Playback };
+enum class Action { None, Changed, Choose, Selected, Issued, Cleared, Drill, ShiftOrder, Menu, Playback, Intro };
 enum class Page { Radar, Home, Career };
 enum class Drill { Practice, Crossing, Runway, Shift, Diversion, Mayday };
 enum class Dispatch { None, HoldShort, Priority, ToBay, HoldBay, Rejoin, Launch };
@@ -17,6 +18,9 @@ enum class Dispatch { None, HoldShort, Priority, ToBay, HoldBay, Rejoin, Launch 
 constexpr int CloseX=426, ValuesX=126, ValueWidth=100;
 constexpr int DrillsX=377;
 constexpr Box HomeButton{0,112,Width,54};
+constexpr Box HomeJet{313,17,129,68};
+constexpr uint32_t IntroMs=cue::Intro::blocks*1000u*cue::frames/cue::sampleRate;
+constexpr uint32_t SkyPeriodMs=4800;
 constexpr Box PortTab{0,109,240,44}, LakeTab{240,109,240,44};
 constexpr Box DayButton{8,155,228,54}, NightButton{244,155,228,54};
 constexpr Box PracticeHome{8,216,116,48}, CareerHome{130,216,110,48}, StartHome{246,216,226,48};
@@ -48,7 +52,8 @@ struct Controls {
     Recording recording;
     bool watching=false,paused=false;
     int speed=4;
-    void home();
+    uint32_t homeMs=IntroMs;
+    void home(bool intro=false);
     Traffic traffic;
     radio::Radio com;
     bool radioPanel=false, drillPanel=false;

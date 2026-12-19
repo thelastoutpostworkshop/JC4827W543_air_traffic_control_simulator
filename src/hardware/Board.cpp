@@ -1,4 +1,5 @@
 #include "Board.h"
+#include "../audio/Intro.h"
 #include "../audio/Radio.h"
 #include "VoicePack.h"
 
@@ -57,6 +58,9 @@ bool beginTouch() {
 }
 
 cue::Chime chime;
+cue::Intro intro;
+uint32_t introStarted=0, introTx=0;
+bool reportIntro=false;
 i2s_chan_handle_t speaker = nullptr;
 constexpr int dmaCount = 8;
 radio::Radio* pilot=nullptr;
@@ -126,6 +130,11 @@ void play(int blocks) {
 
 // Mix onto the existing stream so accepting a touch never cuts off a pilot.
 void mixBlock() {
+  if (intro.active()) {
+    if (pilot->active() || submitted<requested) intro.stop();
+    intro.render(mixed,pilot->muted?0:pilot->volume);
+    return;
+  }
   const bool talking=pilot->active();
   pilot->render(mixed);
   if (submitted>=requested) return;
@@ -221,6 +230,23 @@ bool touch(int &x, int &y) {
   return down;
 }
 
+void startIntro() {
+  if (!speaker || pilot->muted || pilot->active()) return;
+  intro.start();
+  requested=submitted=0;
+  introStarted=millis();
+  introTx=nonSilentBlocks;
+  reportIntro=true;
+  service();
+}
+
+void stopIntro() {
+  if (!intro.active()) return;
+  intro.stop();
+  reportIntro=false;
+  service();
+}
+
 void acknowledge() {
   play(cue::selectionBlocks);
 }
@@ -247,11 +273,16 @@ void service() {
     }
     return;
   }
-  // The driver has 80 ms of DMA buffering. Only consume more speech once
+  if (reportIntro && !intro.active() && offset==sizeof(mixed) && now-lastWriteMs>=100) {
+    reportIntro=false;
+    Serial.printf("[intro] finished in %lu ms, nonzero TX=%lu\n",
+        (unsigned long)(now-introStarted),(unsigned long)(nonSilentBlocks-introTx));
+  }
+  // The driver has 80 ms of DMA buffering. Only consume more audio once
   // the previous block has been accepted, retaining partial writes.
   for (int n=0;n<=dmaCount;++n) {
     if (offset==sizeof(mixed)) {
-      if (submitted>=requested && !pilot->active()) return;
+      if (submitted>=requested && !pilot->active() && !intro.active()) return;
       mixBlock();
       offset=0;
       lastWriteMs=now;

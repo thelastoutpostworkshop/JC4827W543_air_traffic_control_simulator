@@ -89,7 +89,6 @@ void drawMenu(Canvas& g,const Controls& ui) {
         return;
     }
     skyline(g,ui.choice);
-    for (int i=0;i<3;++i) g.line(16+i*6,20,21+i*6,12,cyan,3);
     g.text(43,20,"AIR TRAFFIC SIMULATOR",Font::Small,cyan);
     g.largeText(13,55,"Tower Control",2,white,-1);
     char status[38];

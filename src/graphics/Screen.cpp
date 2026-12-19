@@ -598,12 +598,37 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
     }
     if (ui.page!=Page::Radar) {
         changed=Damage{};
-        if (!invalid && shownChoice==ui.choice) return;
-        Canvas full(frame);
-        drawMenu(full,ui);
-        changed.mark(0,0,Width,Height);
-        shownChoice=ui.choice;
-        invalid=false;
+        const bool home=ui.page==Page::Home;
+        // Follow every frame during the climb, then halve the work at idle.
+        const uint32_t ms=ui.homeMs<IntroMs?ui.homeMs:IntroMs+(ui.homeMs-IntroMs)/60*60;
+        if (invalid || shownChoice!=ui.choice) {
+            Canvas full(frame);
+            drawMenu(full,ui);
+            changed.mark(0,0,Width,Height);
+            previous=Damage{};
+            shownChoice=ui.choice;
+            invalid=false;
+            if (!home) return;
+            // Reuse the radar buffer for the sky, including the last partial tile.
+            constexpr int rows=(PortTab.y+Damage::tile-1)/Damage::tile*Damage::tile;
+            memcpy(map,frame,rows*Width*sizeof(Color));
+            mapScenario=-1;
+        } else {
+            if (!home || ms==shownSkyMs) return;
+            previous.visit([&](Box b) {
+                for (int y=b.y;y<b.y+b.h;++y) {
+                    const int i=y*Width+b.x;
+                    memcpy(frame+i,map+i,b.w*sizeof(Color));
+                }
+            });
+            changed=previous;
+            previous=Damage{};
+        }
+        shownSkyMs=ms;
+        Canvas sky(frame,&previous);
+        sky.clip(0,PortTab.y);
+        animateSky(sky,ui.choice,ms);
+        for (int i=0;i<Damage::bands;++i) changed.bits[i]|=previous.bits[i];
         return;
     }
     if (ui.inShift() && ui.shift.finished()) {
