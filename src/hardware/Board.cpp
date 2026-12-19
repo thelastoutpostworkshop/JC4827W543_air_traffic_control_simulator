@@ -1,4 +1,5 @@
 #include "Board.h"
+#include "../audio/Cue.h"
 
 #include <Arduino.h>
 #include <Arduino_GFX_Library.h>
@@ -6,7 +7,6 @@
 #include <Wire.h>
 #include <driver/i2s_std.h>
 #include <inttypes.h>
-#include <math.h>
 #include <string.h>
 
 namespace board {
@@ -55,16 +55,29 @@ bool beginTouch() {
   return false;
 }
 
-constexpr int sampleRate = 16000;
-constexpr int dmaFrames = 240;
-constexpr int chirpFrames = 4 * dmaFrames;  // 60 ms, complete DMA buffers
-int16_t chirp[chirpFrames][2];
-size_t queued = sizeof(chirp);
+cue::Chime chime;
 i2s_chan_handle_t speaker = nullptr;
+constexpr int dmaCount = 8;
+int requested = 0, submitted = 0;
+size_t offset = 0;
+uint32_t startedMs = 0, reportAtMs = 0;
+volatile uint32_t nonSilentBlocks = 0;
+uint32_t initialBlocks = 0;
+
+// Called after transmission, before the driver clears the buffer for silence.
+// Only inspect a few samples here. Logging stays in the main loop.
+bool IRAM_ATTR sent(i2s_chan_handle_t, i2s_event_data_t* event, void*) {
+  const auto* pcm = static_cast<const int16_t*>(event->dma_buf);
+  if (pcm && event->size >= 32 && (pcm[4] || pcm[8] || pcm[12])) {
+    nonSilentBlocks = nonSilentBlocks + 1;
+  }
+  return false;
+}
 
 esp_err_t beginSpeaker() {
   i2s_chan_config_t channel = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
-  channel.dma_frame_num = dmaFrames;
+  channel.dma_frame_num = cue::frames;
+  channel.dma_desc_num = dmaCount;
   channel.auto_clear_after_cb = true;  // Silence once each buffer has played.
   esp_err_t result = i2s_new_channel(&channel, &speaker, nullptr);
   if (result != ESP_OK) {
@@ -72,7 +85,7 @@ esp_err_t beginSpeaker() {
   }
 
   const i2s_std_config_t config = {
-      .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(sampleRate),
+      .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(cue::sampleRate),
       .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
       .gpio_cfg = {
           .mclk = I2S_GPIO_UNUSED,
@@ -85,6 +98,11 @@ esp_err_t beginSpeaker() {
   };
   result = i2s_channel_init_std_mode(speaker, &config);
   if (result == ESP_OK) {
+    i2s_event_callbacks_t callbacks = {};
+    callbacks.on_sent = sent;
+    result = i2s_channel_register_event_callback(speaker, &callbacks, nullptr);
+  }
+  if (result == ESP_OK) {
     result = i2s_channel_enable(speaker);
   }
   if (result != ESP_OK) {
@@ -93,16 +111,21 @@ esp_err_t beginSpeaker() {
     return result;
   }
 
-  // Synthesize once. A 5 ms fade at each end keeps the speaker from popping.
-  constexpr int fade = sampleRate / 200;
-  for (int i = 0; i < chirpFrames; ++i) {
-    const float t = static_cast<float>(i) / sampleRate;
-    const float wave = sinf(6.2831853f * t * (760.0f + 3000.0f * t));
-    const int envelope = min(fade, min(i, chirpFrames - 1 - i));
-    const int16_t sample = static_cast<int16_t>(1200.0f * wave * envelope / fade);
-    chirp[i][0] = chirp[i][1] = sample;
-  }
+  chime.init();
   return ESP_OK;
+}
+
+void play(int blocks) {
+  if (!speaker) {
+    Serial.println("[audio] I2S unavailable");
+    return;
+  }
+  requested = blocks;
+  submitted = 0;
+  offset = 0;
+  initialBlocks = nonSilentBlocks;
+  startedMs = millis();
+  service();
 }
 
 }  // namespace
@@ -124,7 +147,7 @@ bool begin() {
   touchReady = beginTouch();
   Serial.println(touchReady ? "[touch] GT911 detected at 0x5D" : "[touch] GT911 unavailable");
   const esp_err_t result = beginSpeaker();
-  Serial.printf("[audio] I2S 16 kHz 16-bit stereo %s\n", esp_err_to_name(result));
+  Serial.printf("[audio] I2S 48 kHz 16-bit stereo %s\n", esp_err_to_name(result));
   return true;
 }
 
@@ -185,26 +208,41 @@ bool touch(int &x, int &y) {
 }
 
 void acknowledge() {
-  if (speaker) {
-    queued = 0;
-    service();
-  }
+  play(cue::selectionBlocks);
+}
+
+void testSpeaker() {
+  play(cue::testBlocks);
 }
 
 void service() {
-  if (queued == sizeof(chirp)) {
+  if (!requested) return;
+  if (submitted < requested && millis() - startedMs > 1200) {
+    Serial.printf("[audio] stalled, submitted %d/%d blocks\n", submitted, requested);
+    requested = 0;
     return;
   }
-  size_t written = 0;
-  const auto *bytes = reinterpret_cast<const uint8_t *>(chirp);
-  const esp_err_t result = i2s_channel_write(speaker, bytes + queued, sizeof(chirp) - queued,
-                                              &written, 0 /* never wait for a DMA buffer */);
-  queued += written;
-  if (result != ESP_OK && result != ESP_ERR_TIMEOUT) {
-    queued = sizeof(chirp);
-    Serial.printf("[audio] write failed %s\n", esp_err_to_name(result));
-  } else if (queued == sizeof(chirp)) {
-    Serial.println("[audio] acknowledgement queued (60 ms)");
+  while (submitted < requested) {
+    const auto& block = chime.block(submitted, requested);
+    const auto* bytes = reinterpret_cast<const uint8_t*>(block);
+    size_t written = 0;
+    const esp_err_t result = i2s_channel_write(speaker, bytes + offset,
+                                              sizeof(block) - offset, &written, 0);
+    if (result != ESP_OK && result != ESP_ERR_TIMEOUT) {
+      requested = 0;
+      Serial.printf("[audio] write failed %s\n", esp_err_to_name(result));
+      return;
+    }
+    offset += written;
+    if (offset < sizeof(block)) return; // DMA queue full. Retry on the next loop.
+    offset = 0;
+    if (++submitted == requested) reportAtMs = millis() + (dmaCount + 2) * 10;
+  }
+  if (int32_t(millis() - reportAtMs) >= 0) {
+    Serial.printf("[audio] %d ms submitted=%d nonzero TX blocks=%lu total=%lu\n",
+                  requested * 10, submitted, (unsigned long)(nonSilentBlocks - initialBlocks),
+                  (unsigned long)nonSilentBlocks);
+    requested = 0;
   }
 }
 

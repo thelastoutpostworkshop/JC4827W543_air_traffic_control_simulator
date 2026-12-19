@@ -224,7 +224,11 @@ void Screen::testPattern(int target, uint32_t heap, uint32_t psram) {
     snprintf(text,sizeof(text),"Heap %lu KiB    PSRAM %lu KiB free",
              (unsigned long)(heap/1024),(unsigned long)(psram/1024));
     centerText(208,text,soft);
-    g.roundRect({165,222,150,44},8,rgb(0x21465b));
-    centerText(249,"Back to radar",white);
+    auto button=[&](Box b,const char* label,Color color) {
+        g.roundRect(b,8,color);
+        g.text(b.x+(b.w-g.measure(label,Font::Bold))/2,b.y+27,label,Font::Bold,white);
+    };
+    button(SpeakerButton,"Test speaker",rgb(0x066885));
+    button(BackButton,"Back to radar",rgb(0x21465b));
 }
 } // namespace atc

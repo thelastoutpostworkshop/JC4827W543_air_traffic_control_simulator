@@ -14,8 +14,9 @@ void presentTileRun(const uint16_t* frame, int x, int y, int w, int h);
 // Returns the current contact state. Coordinates are valid while down.
 bool touch(int &x, int &y);
 
-// Queue a quiet radio chirp. Call service() each loop to finish partial writes.
+// Queue the short radio cue or a longer speaker check. Neither waits for I2S.
 void acknowledge();
+void testSpeaker();
 void service();
 
 }  // namespace board

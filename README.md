@@ -9,9 +9,13 @@ A touchscreen air traffic control game for the 480 × 272 **JC4827W543**. In Loo
 ## Try the demo
 
 - Tap **ACA452** on the map, its label or the bottom strip. Cyan brackets identify the flight. The dashed route points toward runway 07. The lower bar shows heading, altitude in feet and speed in knots.
-- Tap **WJA217** at the runway entrance, then **AFR831** crossing the map. Each selection plays a quiet 60 ms tone.
+- Tap **WJA217** at the runway entrance, then **AFR831** crossing the map. Each selection plays the same short, rising two-note chime that sounds when the radar starts. The ESP32 generates the sound locally.
 - Tap an empty part of the map or the **×** to clear the selection and restore the three flight strips.
-- Hold **Port Alder** at the upper left for 1.5 seconds to check the colour bars and speaker. Tap the cyan targets in sequence, starting in the upper left and finishing at the centre. Choose **Back to radar** to exit at any time.
+- Hold **Port Alder** at the upper left for 1.5 seconds to open diagnostics. Press **Test speaker** to play a longer two-note chime. You can repeat it without advancing the touch test. Tap the cyan targets in sequence, starting in the upper left and finishing at the centre. Choose **Back to radar** to exit at any time.
+
+## Check the speaker
+
+The 160 ms selection cue and 600 ms speaker check use 48 kHz, 16-bit stereo I2S, with the same signal in both channels. They use BCLK 42, WS 2 and data 41. Wait a second between test taps. For a single isolated cue the serial log should report 16 nonzero TX blocks for a selection or 60 for the speaker check. This counts the 10 ms buffers the peripheral sent. Listen at the connected speaker to verify the actual sound.
 
 ## Build for the display
 

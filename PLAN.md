@@ -41,7 +41,7 @@ The first upload should open directly into a repeatable traffic demonstration. K
 | AFR831 | Crossing the controlled airspace |
 
 - [x] Tap a flight or its label to show animated cyan brackets, its projected path and details in the command bar. Play a short radio acknowledgement tone through the connected speaker. Tap empty map space to deselect.
-- [x] Add serial diagnostics for boot, display and touch initialization, detected memory, frame times, selection events and audio playback. Include a developer test pattern, five touch targets and a quiet speaker check.
+- [x] Add serial diagnostics for boot, display and touch initialization, detected memory, frame times, selection events and audio playback. Include a developer test pattern, five touch targets and a repeatable speaker check.
 
 ### Verify Loop 1 on the board
 
@@ -60,7 +60,9 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 - [x] Arduino Maker Workshop created and selected `atc-jc4827w543`. Compiled and uploaded to the ESP32-S3 on COM8. Serial startup reported a 480 × 272 NV3041A, GT911 at 0x5D, 4 MB flash, 8 MB PSRAM and successful I2S initialization.
 - [x] The first build measured 23.7 FPS. Sending only changed 16 × 16 tiles raised the unselected demo to 30 FPS. During a 55-second capture, average draw and transfer times per reporting window were 12.5–13.6 ms. Free heap stayed at 306,764 bytes and free PSRAM at 7,862,396 bytes across two cycle boundaries.
 - [x] Desktop checks passed at 120 points in the script, including selection, label bounds and redraw after diagnostics. An additional 1,800-frame comparison matched full redraws pixel for pixel. These results cover the renderer and touch logic.
-- [ ] Confirm physical readability and sound. Select each flight, switch flights and clear the selection. Capture selected-route FPS and touch timings.
+- [x] Charles heard both the 160 ms aircraft selection chime and the 600 ms **Test speaker** cue on the board. The firmware generates both cues without an SD card. Serial capture confirmed that I2S transmitted all 16 nonzero blocks for each of six selection chimes. Both cues also passed the desktop tests.
+- [x] The COM8 capture showed selection of all three flights, switching and deselection. With a route selected, the radar ran at 30.0–30.3 FPS. All seven touch updates took 34.7–37.1 ms from detection to the updated frame. Free heap stayed at 293,080 bytes and free PSRAM at 7,862,396 bytes across two cycle boundaries.
+- [ ] Confirm that labels are readable on the physical display and check for clipping or flicker.
 - [ ] Hold Port Alder for 1.5 seconds and tap all five targets. Check the colour bars and return to the radar.
 
 **Done when** Charles can select each flight, switch between flights and deselect on the physical board. Record the build profile, hardware results and any missed targets before moving on. Keep flights on scripted routes until Loop 2.

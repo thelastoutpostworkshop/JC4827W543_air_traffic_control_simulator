@@ -13,4 +13,5 @@ struct Screen {
     void testPattern(int target, uint32_t heap, uint32_t psram);
 };
 constexpr Point Targets[]={{24,24},{455,24},{455,247},{24,247},{240,136}};
+constexpr Box SpeakerButton{78,222,150,44}, BackButton{252,222,150,44};
 } // namespace atc

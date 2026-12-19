@@ -36,6 +36,7 @@ void RadarApp::begin() {
     statsMs_=millis();
     nextFrameUs_=micros()+FrameUs;
     ready_=true;
+    board::acknowledge(); // One ready chime lets us check sound without a touch.
     Serial.println("[atc] Demo ready. Hold Port Alder for 1.5 s for touch and audio checks.");
 }
 
@@ -69,7 +70,9 @@ void RadarApp::showTest() {
 void RadarApp::handleTap(int x,int y) {
     const uint32_t detected=micros();
     if (target_>=0) {
-        if (Box{165,222,150,44}.contains(x,y)) {
+        if (SpeakerButton.contains(x,y)) {
+            board::testSpeaker();
+        } else if (BackButton.contains(x,y)) {
             target_=-1;
             refresh(millis()-startMs_,true);
             Serial.println("[test] Back to radar");

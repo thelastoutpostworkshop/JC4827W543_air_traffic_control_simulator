@@ -1,5 +1,6 @@
 // Native preview uses the firmware's renderer and hit testing, without Arduino.
 #include "../src/graphics/Screen.h"
+#include "../src/audio/Cue.h"
 #include <cassert>
 #include <algorithm>
 #include <cstdio>
@@ -12,7 +13,33 @@
 #endif
 using namespace atc;
 
+void testAudio() {
+    cue::Chime sound;
+    sound.init();
+    for (int count : {cue::selectionBlocks, cue::testBlocks}) {
+        assert(sound.block(0,count)[0].left == 0);
+        assert(sound.block(count-1,count)[cue::frames-1].left == 0);
+        for (int n=0; n<count; ++n) {
+            const auto& block=sound.block(n,count);
+            assert(block[2].left || block[4].left || block[6].left);
+            int crossings=0, peak=0;
+            for (int i=0; i<cue::frames; ++i) {
+                assert(block[i].left == block[i].right);
+                peak=std::max(peak,std::abs(int(block[i].left)));
+                if (i && block[i-1].left<=0 && block[i].left>0) ++crossings;
+            }
+            assert(peak <= cue::peak && peak>cue::peak*9/10);
+            assert(crossings == (n<count/2 ? 9 : 13));
+        }
+    }
+}
+
 void test(Screen screen) {
+    testAudio();
+    for (Point target : Targets) {
+        assert(!SpeakerButton.contains(int(target.x), int(target.y), 23));
+        assert(!BackButton.contains(int(target.x), int(target.y), 23));
+    }
     std::vector<Color> baseline(Width*Height);
     std::vector<Color> panel(Width*Height);
     auto transfer=[&]() {
@@ -63,7 +90,7 @@ void test(Screen screen) {
     reference.invalid=true;
     reference.paint(Scene(0),-1);
     assert(panel==baseline);
-    fprintf(stderr,"120 scene samples passed, including flight positions, touch and partial redraw.\n");
+    fprintf(stderr,"Both audio cues and 120 scene samples passed, including flight positions, touch and partial redraw.\n");
 }
 
 int main(int argc,char** argv) {
