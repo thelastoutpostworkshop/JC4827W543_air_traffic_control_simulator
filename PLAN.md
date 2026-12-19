@@ -2,7 +2,7 @@
 
 Build an original touchscreen game about managing arrivals and departures on a shared runway. Bring the pressure of a busy shift to life with a modern, full-colour air traffic display, responsive controls and pilots who talk back through the connected speaker.
 
-**Next milestone** — In Loop 1, tap a moving aircraft on the JC4827W543, see its projected route and hear a radio acknowledgement. Loop 6 delivers the first playable three-minute shift.
+**Loop 1 status** — The interactive radar is running on the JC4827W543. Finish the [physical checks](#verify-loop-1-on-the-board) before adding heading, altitude and speed controls in Loop 2. See [the demo guide](README.md) for controls and desktop preview commands.
 
 ## Design direction
 
@@ -22,17 +22,17 @@ The first upload should open directly into a repeatable traffic demonstration. K
 
 ### Set up the Arduino Maker Workshop build profile
 
-- [ ] Create and save `JC4827W543_air_traffic_control_simulator.ino` in the repository root. Open the trusted sketch in VS Code with Arduino Maker Workshop AI integration enabled.
-- [ ] Call `list_connected_sketches` and use this project's returned absolute `sketchPath` for subsequent MCP calls. Check the ESP32-S3 target, flash, PSRAM settings and existing profiles with `get_project_context`.
-- [ ] Reference the JC4827W543 AVI player and audio animation projects for display, touch and I2S wiring. Include the actual drivers in the saved sketch before generating the profile. Start with Arduino_GFX and use TAMC_GT911 if the capacitive controller is confirmed.
-- [ ] Use Arduino Maker Workshop's `create_build_profile` to generate **`atc-jc4827w543`** from a successful build of the selected target. If the profile already exists, verify and reuse it. Keep the board settings, core and library versions in the project's version-controlled `sketch.yaml`.
-- [ ] Select `atc-jc4827w543` in Arduino Home through `select_build_profile`. Creation alone leaves the previous selection in place. Verify the selection with `get_project_context` and run a clean `compile_sketch` with the profile explicitly specified before the first upload.
+- [x] Create and save `JC4827W543_air_traffic_control_simulator.ino` in the repository root. Open the trusted sketch in VS Code with Arduino Maker Workshop AI integration enabled.
+- [x] Call `list_connected_sketches` and use this project's returned absolute `sketchPath` for subsequent MCP calls. Check the ESP32-S3 target, flash, PSRAM settings and existing profiles with `get_project_context`.
+- [x] Reference the JC4827W543 AVI player and audio animation projects for display, touch and I2S wiring. Include the actual drivers in the saved sketch before generating the profile. Start with Arduino_GFX and use TAMC_GT911 if the capacitive controller is confirmed.
+- [x] Use Arduino Maker Workshop's `create_build_profile` to generate **`atc-jc4827w543`** from a successful build of the selected target. If the profile already exists, verify and reuse it. Keep the board settings, core and library versions in the project's version-controlled `sketch.yaml`.
+- [x] Select `atc-jc4827w543` in Arduino Home through `select_build_profile`. Creation alone leaves the previous selection in place. Verify the selection with `get_project_context` and run a clean `compile_sketch` with the profile explicitly specified before the first upload.
 
 ### Build the demonstration
 
-- [ ] Draw a fictional coastal airport with land and water, subtle terrain, runway markings, taxiways, terminals, approach guides, range indicators and a simulation clock.
-- [ ] Separate the static map from moving symbols, labels and projected paths. Use a 480 × 272 RGB565 framebuffer in PSRAM and render the same scene on the desktop for visual checks.
-- [ ] Run the three flights below on a repeatable schedule. Rotate each moving silhouette to match its heading, show a short track history and label flights with callsign, altitude and speed.
+- [x] Draw a fictional coastal airport with land and water, subtle terrain, runway markings, taxiways, terminals, approach guides, range indicators and a simulation clock.
+- [x] Separate the static map from moving symbols, labels and projected paths. Use a 480 × 272 RGB565 framebuffer in PSRAM and render the same scene on the desktop for visual checks.
+- [x] Run the three flights below on a repeatable schedule. Rotate each moving silhouette to match its heading, show a short track history and label flights with callsign, altitude and speed.
 
 | Flight | Starting situation |
 | --- | --- |
@@ -40,12 +40,12 @@ The first upload should open directly into a repeatable traffic demonstration. K
 | WJA217 | Waiting for departure at the runway entrance |
 | AFR831 | Crossing the controlled airspace |
 
-- [ ] Tap a flight or its label to show animated cyan brackets, its projected path and details in the command bar. Play a short radio acknowledgement tone through the connected speaker. Tap empty map space to deselect.
-- [ ] Add serial diagnostics for boot, display and touch initialization, detected memory, frame times, selection events and audio playback. Include a developer test pattern, five touch targets and a quiet speaker check.
+- [x] Tap a flight or its label to show animated cyan brackets, its projected path and details in the command bar. Play a short radio acknowledgement tone through the connected speaker. Tap empty map space to deselect.
+- [x] Add serial diagnostics for boot, display and touch initialization, detected memory, frame times, selection events and audio playback. Include a developer test pattern, five touch targets and a quiet speaker check.
 
 ### Verify Loop 1 on the board
 
-Use the [hardware iteration procedure](#hardware-iteration-procedure) below. Record measured results alongside these targets. Desktop previews and successful compilation alone cannot confirm the physical experience.
+Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The [demo guide](README.md#try-the-demo) describes the physical checks.
 
 | Check | Target |
 | --- | --- |
@@ -54,6 +54,14 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. Rec
 | Touch | Correct selection at all five test points and under 100 ms from touch detection to the updated frame |
 | Memory | No sustained loss of free heap or PSRAM across repeated demo cycles |
 | Audio | A clean acknowledgement without pausing aircraft motion or input |
+
+#### Results from 19 December 2026
+
+- [x] Arduino Maker Workshop created and selected `atc-jc4827w543`. Compiled and uploaded to the ESP32-S3 on COM8. Serial startup reported a 480 × 272 NV3041A, GT911 at 0x5D, 4 MB flash, 8 MB PSRAM and successful I2S initialization.
+- [x] The first build measured 23.7 FPS. Sending only changed 16 × 16 tiles raised the unselected demo to 30 FPS. During a 55-second capture, average draw and transfer times per reporting window were 12.5–13.6 ms. Free heap stayed at 306,764 bytes and free PSRAM at 7,862,396 bytes across two cycle boundaries.
+- [x] Desktop checks passed at 120 points in the script, including selection, label bounds and redraw after diagnostics. An additional 1,800-frame comparison matched full redraws pixel for pixel. These results cover the renderer and touch logic.
+- [ ] Confirm physical readability and sound. Select each flight, switch flights and clear the selection. Capture selected-route FPS and touch timings.
+- [ ] Hold Port Alder for 1.5 seconds and tap all five targets. Check the colour bars and return to the radar.
 
 **Done when** Charles can select each flight, switch between flights and deselect on the physical board. Record the build profile, hardware results and any missed targets before moving on. Keep flights on scripted routes until Loop 2.
 
