@@ -1,5 +1,6 @@
 #include "RadarApp.h"
 #include "hardware/Board.h"
+#include "hardware/Logbook.h"
 #include <Arduino.h>
 #include <esp_heap_caps.h>
 
@@ -17,7 +18,7 @@ Color* allocateFrame() {
 void RadarApp::begin() {
     const uint32_t waiting=millis();
     while (!Serial && millis()-waiting<900) delay(10);
-    Serial.println("\n[atc] Port Alder / Loop 7C / atc-jc4827w543");
+    Serial.println("\n[atc] Tower Control / Loop 8 / atc-jc4827w543");
     if (!board::begin(ui_.com)) return;
 #if ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
     // A closed serial capture must never stall the display on USB backpressure.
@@ -29,13 +30,20 @@ void RadarApp::begin() {
         Serial.println("[atc] Frame allocation failed. Check OPI PSRAM in the build profile.");
         return;
     }
+    ui_.storageOK=logbook::load(ui_.career);
+    ui_.choice=ui_.career.last;
+    ui_.home();
+    const auto& c=ui_.career;
+    Serial.printf("[career] load=%s shifts=%lu last=%d best=%d,%d,%d,%d stars=%d rank=%s\n",
+        ui_.storageOK?"ok":"failed",(unsigned long)c.shifts,c.last,c.best[0],c.best[1],
+        c.best[2],c.best[3],c.total(),c.rank());
     screen_.begin();
     refresh(true);
     lastMs_=statsMs_=millis();
     nextFrameUs_=micros()+FrameUs;
     ready_=true;
     board::acknowledge(); // One ready chime lets us check sound without a touch.
-    Serial.println("[atc] Tower online. Drills > Mayday. Hold WJA217, clear AFR831 and divert ACA452.");
+    Serial.println("[atc] Tower online. Select an airport and shift, or tap Practice for drills.");
 }
 
 void RadarApp::refresh(bool controls, bool hintOnly) {
@@ -91,6 +99,11 @@ void RadarApp::logStats(uint32_t now) {
     if (interval<3000) return;
     if (target_>=0) {
         Serial.printf("[test] targets passed %d/5\n",target_);
+    } else if (ui_.page!=Page::Radar) {
+        Serial.printf("[menu] %s %s %s best=%d stars=%d shifts=%lu saved=%d heap=%lu psram=%lu\n",
+            ui_.page==Page::Home?"Home":"Career",airportName(ui_.choice),shiftName(ui_.choice),
+            ui_.career.best[ui_.choice],ui_.career.total(),(unsigned long)ui_.career.shifts,
+            int(ui_.storageOK),(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram());
     } else if (frames_) {
         const Flight* f=ui_.selected<0?nullptr:&ui_.traffic.flights[ui_.selected];
         Serial.printf("[atc] time=%lu ms flight=%s hdg=%d alt=%d spd=%d fps=%.1f draw+send=%.1f ms max=%.1f ms heap=%lu psram=%lu wx=%s\n",
@@ -102,7 +115,7 @@ void RadarApp::logStats(uint32_t now) {
             const auto& s=ui_.shift;
             const int busy=s.occupant();
             Serial.printf("[shift] %s 07=%s focus=%s completed=%d/7 delay=%ds conflicts=%d score=%d\n",
-                s.finished()?"report":"live",busy<0?"open":Schedule[busy].code,
+                s.finished()?"report":ui_.watching?"replay":"live",busy<0?"open":s.booking(busy).code,
                 s.focus<0?"none":Schedule[s.focus].code,s.completed,s.delaySeconds,s.conflicts,s.score());
         } else {
             const Flight& a=ui_.traffic.flights[Arrival];
@@ -142,7 +155,8 @@ void RadarApp::update() {
         if (pressed) testTap(x,y);
     } else {
         if (pressed) {
-            armingTest_=x<135 && y<MapTop && !(ui_.inShift() && ui_.shift.finished());
+            armingTest_=ui_.page==Page::Radar && !ui_.watching && x<135 && y<MapTop &&
+                        !(ui_.inShift() && ui_.shift.finished());
             pressedMs_=now;
         }
         if (!down || x>=135 || y>=MapTop) armingTest_=false;
@@ -163,9 +177,17 @@ void RadarApp::update() {
             const bool weather=ui_.weather,ahead=ui_.weatherAhead;
             const bool barChanged=ui_.advance(now-lastMs_);
             lastMs_=now;
+            if (ui_.savePending) {
+                ui_.savePending=false;
+                ui_.storageOK=logbook::save(ui_.career);
+                Serial.printf("[career] save=%s shifts=%lu best=%d stars=%d rank=%s orders=%d\n",
+                    ui_.storageOK?"verified":"failed",(unsigned long)ui_.career.shifts,
+                    ui_.career.best[ui_.choice],ui_.career.total(),ui_.career.rank(),ui_.recording.count);
+                if (down) ignoreContact_=true;
+            }
             Action action=ignoreContact_?Action::None:ui_.sample(down,x,y,now);
             if (action==Action::Selected || action==Action::Issued || action==Action::Cleared ||
-                action==Action::ShiftOrder)
+                action==Action::ShiftOrder || action==Action::Menu || action==Action::Playback)
                 board::acknowledge();
             if (int32_t(detected-nextFrameUs_)>=0 || action!=Action::None || barChanged) {
                 if (int32_t(detected-nextFrameUs_)>=0) nextFrameUs_+=FrameUs;
@@ -175,6 +197,13 @@ void RadarApp::update() {
                 const bool hintOnly=action==Action::None && selected && !ui_.runwayChanged &&
                                     returning==selected->returning;
                 refresh(barChanged || action!=Action::None,hintOnly);
+                if (action==Action::Drill || action==Action::Playback) {
+                    // Changing the airport can rebuild the cached map. The
+                    // first clearance window starts when the radar is visible.
+                    lastMs_=statsMs_=millis();
+                    frames_=maxFrameUs_=totalFrameUs_=0;
+                    nextFrameUs_=micros()+FrameUs;
+                }
             }
             if (weather!=ui_.weather || ahead!=ui_.weatherAhead)
                 Serial.printf("[wx] %s at %lu ms update=%lu us\n",
@@ -182,6 +211,8 @@ void RadarApp::update() {
                     (unsigned long)ui_.elapsed(),(unsigned long)(micros()-detected));
             if (action==Action::Drill) {
                 closePair_=false;
+                if (ui_.inShift())
+                    Serial.printf("[shift] %s %s\n",airportName(ui_.choice),shiftName(ui_.choice));
                 Serial.printf("[drill] %s muted=%d\n",ui_.inShift()?"Shift":ui_.traffic.rush?"Runway":
                     ui_.drill==Drill::Crossing?"Crossing":ui_.mayday()?"Mayday":ui_.diverting()?"Divert":"Practice",int(ui_.com.muted));
             }

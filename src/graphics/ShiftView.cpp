@@ -33,7 +33,7 @@ void track(Canvas& g,const Controls& ui,int i) {
     const Box b=ui.shiftLabels[i];
     const bool active=i==s.focus;
     Color tint=f.lowFuel?amber:f.state==State::Rolling?green:
-               Schedule[i].departure?rgb(0xb9acff):cyan;
+               s.booking(i).departure?rgb(0xb9acff):cyan;
     const bool hazard=s.warning.involves(i);
     const Color outline=hazard?(s.warning.urgent()?red:amber):active?cyan:rgb(0x42617b);
     const float x=pose.pos.x,y=pose.pos.y;
@@ -52,7 +52,7 @@ void track(Canvas& g,const Controls& ui,int i) {
     g.roundRect(b,5,outline);
     g.roundRect({b.x+1,b.y+1,b.w-2,b.h-2},4,active?rgb(0x0e3950):rgb(0x091c30));
     g.rect({b.x+1,b.y+4,3,b.h-8},tint);
-    g.text(b.x+8,b.y+14,Schedule[i].code,Font::Bold,white);
+    g.text(b.x+8,b.y+14,s.booking(i).code,Font::Bold,white);
     if (f.lowFuel || hazard) warning(g,b.x+76,b.y+9,f.lowFuel?amber:outline);
     else if (f.state==State::Queued || f.state==State::Cleared) {
         g.line(b.x+70,b.y+10,b.x+73,b.y+13,green,2);
@@ -82,7 +82,7 @@ void shiftHeader(Canvas& g,const Shift& s) {
         g.roundRect({139,1,235,27},5,w.urgent()?rgb(0x541f30):rgb(0x453320));
         warning(g,153,14,tone);
         g.text(167,13,w.kind==Risk::Spacing?"Arrivals too close":"Short final",Font::Bold,tone);
-        snprintf(line,sizeof(line),"%s  /  %s",Schedule[w.first].code,Schedule[w.second].code);
+        snprintf(line,sizeof(line),"%s  /  %s",s.booking(w.first).code,s.booking(w.second).code);
         g.text(167,25,line,Font::Small,white);
         if (w.kind==Risk::Spacing) snprintf(line,sizeof(line),"%us gap",unsigned(w.gapMs/1000));
         else snprintf(line,sizeof(line),"%ds",w.seconds());
@@ -91,7 +91,7 @@ void shiftHeader(Canvas& g,const Shift& s) {
     }
     const int busy=s.occupant();
     g.text(196,13,"RWY 07",Font::Bold,busy>=0?amber:white);
-    if (busy>=0) snprintf(line,sizeof(line),"%s %ds",Schedule[busy].code,
+    if (busy>=0) snprintf(line,sizeof(line),"%s %ds",s.booking(busy).code,
                           seconds(s.flights[busy].entered+RunwayMs-s.ms));
     else snprintf(line,sizeof(line),"OPEN");
     g.text(196,25,line,Font::Small,busy>=0?amber:green);
@@ -157,19 +157,19 @@ void shiftBar(Canvas& g,const Shift& s) {
             const int best=s.strip(count);
             if (best<0) break;
             const auto& f=s.flights[best];
-            const uint32_t at=f.state==State::Upcoming?Schedule[best].contact:
+            const uint32_t at=f.state==State::Upcoming?s.booking(best).contact:
                               f.state==State::Rolling?f.entered:f.due;
             const int x=count*160+12;
             if (count) g.rect({x-12,230,1,32},edge);
             clockText(time,sizeof(time),at);
             const bool upcoming=f.state==State::Upcoming;
-            g.text(x,243,Schedule[best].code,Font::Bold,upcoming?soft:white);
+            g.text(x,243,s.booking(best).code,Font::Bold,upcoming?soft:white);
             if (f.needsOrder())
                 snprintf(line,sizeof(line),"%s",f.state==State::Ready?"Ready to depart":"Needs clearance");
             else if (f.state==State::Rolling)
                 snprintf(line,sizeof(line),"Runway clear in %ds",seconds(at+RunwayMs-s.ms));
             else snprintf(line,sizeof(line),"%s %s",upcoming?"Calls at":
-                          Schedule[best].departure?"Launch":"Land",time);
+                          s.booking(best).departure?"Launch":"Land",time);
             g.text(x,260,line,Font::Small,upcoming?soft:f.needsOrder()?cyan:green);
         }
         if (!count) {
@@ -183,7 +183,7 @@ void shiftBar(Canvas& g,const Shift& s) {
 
     const auto& f=s.flights[id];
     g.rect({0,220,Width,2},f.lowFuel?amber:cyan);
-    g.text(10,243,Schedule[id].code,Font::Title,white);
+    g.text(10,243,s.booking(id).code,Font::Title,white);
     if (f.arriving()) snprintf(line,sizeof(line),"%s %ds",f.state==State::Cleared?"Land":"ETA",seconds(f.due-s.ms));
     else snprintf(line,sizeof(line),"%s",status(f));
     g.text(10,260,line,Font::Body,f.lowFuel?amber:soft);
@@ -192,7 +192,11 @@ void shiftBar(Canvas& g,const Shift& s) {
         const auto* queue=s.blocked(id,Order::Queue);
         const auto* reason=s.blocked(id,Order::Takeoff);
         const bool risky=s.warning.kind==Risk::Departure;
-        if (slot) clockText(time,sizeof(time),slot);
+        if (s.booking(id).target>s.ms+BookingLeadMs) {
+            clockText(time,sizeof(time),s.booking(id).target-BookingLeadMs);
+            snprintf(line,sizeof(line),"Opens %s",time);
+            queue=line;
+        } else if (slot) clockText(time,sizeof(time),slot);
         buttonText(PlanButton,"Queue",queue?queue:time,enabled,queue!=nullptr);
         buttonText(NowButton,"Take off",reason?reason:risky?"Forces a hold":"Runway 07",
                    risky?rgb(0x773e28):enabled,reason!=nullptr);

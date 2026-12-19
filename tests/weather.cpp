@@ -197,6 +197,6 @@ void testWeather() {
     assert(!ui.weather && ui.shift.flights[3].state==State::Ready);
     draw(ui.advance(ShiftMs));
     assert(screen.reportVisible && !ui.weatherPanel);
-    tap(ReplayShift.x+ReplayShift.w/2,ReplayShift.y+ReplayShift.h/2);
+    tap(RetryShift.x+RetryShift.w/2,RetryShift.y+RetryShift.h/2);
     assert(ui.inShift() && ui.shift.ms==0 && !ui.weather && !screen.reportVisible);
 }

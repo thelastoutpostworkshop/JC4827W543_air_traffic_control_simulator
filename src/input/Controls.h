@@ -2,17 +2,26 @@
 #include "../simulation/Conflict.h"
 #include "../audio/Radio.h"
 #include "../gameplay/Shift.h"
+#include "../gameplay/Career.h"
+#include "../gameplay/Recording.h"
 #include "../gameplay/Diversion.h"
 #include "../graphics/Labels.h"
 
 namespace atc {
 enum class Field { None, Heading, Altitude, Speed };
-enum class Action { None, Changed, Choose, Selected, Issued, Cleared, Drill, ShiftOrder };
+enum class Action { None, Changed, Choose, Selected, Issued, Cleared, Drill, ShiftOrder, Menu, Playback };
+enum class Page { Radar, Home, Career };
 enum class Drill { Practice, Crossing, Runway, Shift, Diversion, Mayday };
 enum class Dispatch { None, HoldShort, Priority, ToBay, HoldBay, Rejoin, Launch };
 
 constexpr int CloseX=426, ValuesX=126, ValueWidth=100;
 constexpr int DrillsX=377;
+constexpr Box HomeButton{0,112,Width,54};
+constexpr Box PortTab{0,109,240,44}, LakeTab{240,109,240,44};
+constexpr Box DayButton{8,155,228,54}, NightButton{244,155,228,54};
+constexpr Box PracticeHome{8,216,116,48}, CareerHome{130,216,110,48}, StartHome{246,216,226,48};
+constexpr Box CareerBack{12,217,456,47};
+constexpr Box WatchPause{202,220,94,52}, WatchSpeed{296,220,76,52}, WatchExit{372,220,108,52};
 constexpr Box MaydayButton{0,166,Width,54};
 constexpr Box ForecastButton{196,220,112,52}, WeatherButton{308,220,118,52};
 constexpr Box ShiftButton{0,220,96,52}, CrossingButton{96,220,88,52},
@@ -32,6 +41,14 @@ constexpr Box HoldButton{116,MapBottom,90,52}, LandButton{206,MapBottom,100,52},
 // Shared by the touchscreen and desktop preview. Only an explicit Apply or
 // the end of a drag changes a clearance. The simulation keeps running.
 struct Controls {
+    Page page=Page::Radar;
+    int choice=0;
+    Career career;
+    bool savePending=false,storageOK=true,personalBest=false;
+    Recording recording;
+    bool watching=false,paused=false;
+    int speed=4;
+    void home();
     Traffic traffic;
     radio::Radio com;
     bool radioPanel=false, drillPanel=false;
@@ -87,6 +104,8 @@ private:
     uint32_t repeatAt=0;
 
     Action press(int x,int y,uint32_t now);
+    Action menuPress(int x,int y);
+    Action playbackPress(int x,int y);
     Action select(int id);
     Action issue();
     Action runway(int x,int y);

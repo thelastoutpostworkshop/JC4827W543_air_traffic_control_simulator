@@ -54,6 +54,7 @@ public:
     void dot(float x, float y, float radius, Color color);
     void polygon(const Point* pts, int count, Color color);
     void text(int x, int baseline, const char* s, Font font, Color color);
+    int largeText(int x,int baseline,const char* s,int scale,Color color,int tracking=0);
     static int measure(const char* s, Font font);
 private:
     Color* pixels_;

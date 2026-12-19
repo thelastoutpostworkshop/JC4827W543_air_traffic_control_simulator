@@ -10,6 +10,8 @@ struct Screen {
     Damage previous{}, changed{};
     bool invalid=true;
     bool reportVisible=false;
+    Page visible=Page::Radar;
+    int shownChoice=-1,mapScenario=0;
     uint32_t radioRevision=0;
     Weather weather{};
     void begin();

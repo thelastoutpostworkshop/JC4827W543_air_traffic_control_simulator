@@ -30,7 +30,8 @@ def build():
                     "tests/rush.cpp", "tests/separation.cpp", "tests/shift.cpp",
                     "tests/shift_track.cpp", "tests/shift_labels.cpp", "tests/weather.cpp",
                     "tests/label_motion.cpp", "tests/performance.cpp", "tests/diversion.cpp",
-                    "tests/priority.cpp", "tests/mayday.cpp",
+                    "tests/priority.cpp", "tests/mayday.cpp", "tests/timetables.cpp", "tests/recording.cpp",
+                    "tests/career.cpp",
                     *sources, "-o", target], cwd=ROOT, check=True)
     return launcher + [target]
 
@@ -48,7 +49,7 @@ def render(proc, ms, selected, tap=(-1, -1)):
 def interactive(proc, ms, selected):
     import tkinter as tk
     root = tk.Tk()
-    root.title("Port Alder | Loop 7C")
+    root.title("Tower Control | Loop 8")
     display = tk.Label(root, bd=0, highlightthickness=0)
     display.pack()
     start = time.monotonic()
@@ -98,6 +99,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--close-pair", action="store_true", help="Start two aircraft 20 pixels apart")
     mode.add_argument("--shift", action="store_true", help="Start the scored three-minute shift")
+    mode.add_argument("--home", action="store_true", help="Start on the airport selection screen")
     parser.add_argument("--flight", choices=FLIGHTS, default="none")
     args = parser.parse_args()
     if args.ms < 0:
@@ -117,6 +119,8 @@ def main():
         exe.append("--close-pair")
     if args.shift:
         exe.append("--shift")
+    if args.home:
+        exe.append("--home")
     with subprocess.Popen(exe, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
         if args.snapshot:
             from PIL import Image

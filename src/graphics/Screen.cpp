@@ -1,5 +1,6 @@
 #include "Screen.h"
 #include "Map.h"
+#include "Menu.h"
 #include "ShiftView.h"
 #include "ShiftReport.h"
 #include "DiversionMap.h"
@@ -57,12 +58,14 @@ static void header(Canvas& g,const Controls& ui) {
     const Traffic& scene=ui.traffic;
     g.rect({0,0,Width,MapTop},panel);
     g.rect({0,MapTop-1,Width,1},edge);
-    speaker(g,16,14,ui.com.muted,panel);
-    if (ui.com.active()) {
+    if (ui.watching) {
+        g.text(12,20,"Instant replay",Font::Bold,cyan);
+    } else speaker(g,16,14,ui.com.muted,panel);
+    if (!ui.watching && ui.com.active()) {
         g.text(33,13,ui.com.callsign(),Font::Bold,cyan);
         g.text(33,25,ui.com.caption(),Font::Small,white);
-    } else {
-        g.text(34,20,"Port Alder",Font::Title,white);
+    } else if (!ui.watching) {
+        g.text(34,20,airportName(ui.inShift()?ui.shift.scenario:0),Font::Title,white);
     }
     for (int x : {135,DrillsX}) g.rect({x,7,1,16},edge);
     // A conflict takes precedence over the badge. The centre of the
@@ -70,6 +73,10 @@ static void header(Canvas& g,const Controls& ui) {
     if (!(ui.inShift()?ui.shift.warning:ui.conflict).active()) weatherBadge(g,ui);
     if (ui.inShift()) {
         shiftHeader(g,ui.shift);
+        if (ui.watching) {
+            g.rect({380,15,100,13},panel);
+            g.text(386,25,ui.paused?"Paused":"Playing",Font::Small,cyan);
+        }
         return;
     }
     const Flight& a=scene.flights[Arrival];
@@ -348,6 +355,10 @@ void runwayBar(Canvas& g,const Controls& ui) {
 void bar(Canvas& g,const Controls& ui) {
     g.rect({0,MapBottom,Width,Height-MapBottom},panel);
     g.rect({0,MapBottom,Width,1},edge);
+    if (ui.watching) {
+        replayBar(g,ui);
+        return;
+    }
     if (ui.weatherPanel) {
         weatherBar(g,ui);
         return;
@@ -574,16 +585,33 @@ void aircraft(Canvas& g,const Controls& ui,int id,bool active) {
 void Screen::begin() {
     Canvas background(map);
     drawMap(background);
+    mapScenario=0;
     invalid=true;
 }
 
 void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
+    if (ui.page!=visible) {
+        invalid=true;
+        visible=ui.page;
+        reportVisible=false;
+    }
+    if (ui.page!=Page::Radar) {
+        changed=Damage{};
+        if (!invalid && shownChoice==ui.choice) return;
+        Canvas full(frame);
+        drawMenu(full,ui);
+        changed.mark(0,0,Width,Height);
+        shownChoice=ui.choice;
+        invalid=false;
+        return;
+    }
     if (ui.inShift() && ui.shift.finished()) {
         changed=Damage{};
         if (reportVisible && !invalid) return;
         const Shift& s=ui.shift;
         Canvas full(frame);
-        drawReport(full,{s.score(),s.completed,s.delaySeconds,s.conflicts,s.headline(),s.advice()});
+        drawReport(full,{s.score(),s.completed,s.delaySeconds,s.conflicts,s.headline(),s.advice(),
+                         s.scenario,ui.career.best[s.scenario],ui.personalBest,ui.storageOK});
         changed.mark(0,0,Width,Height);
         reportVisible=true;
         invalid=false;
@@ -591,6 +619,13 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
     }
     if (reportVisible) {
         reportVisible=false;
+        invalid=true;
+    }
+    const int scenario=ui.inShift()?ui.shift.scenario:0;
+    if (scenario!=mapScenario) {
+        Canvas background(map);
+        drawMap(background,scenario);
+        mapScenario=scenario;
         invalid=true;
     }
     ui.layout();
@@ -652,11 +687,15 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
             if (i!=selected) aircraft(g,ui,i,false);
         if (selected>=0) aircraft(g,ui,selected,true);
     }
-    if (ui.drillPanel) maydayMenu(g);
+    if (ui.drillPanel) {
+        homeShortcut(g,ui.inShift());
+        maydayMenu(g);
+    }
     for (int i=0;i<Damage::bands;++i) changed.bits[i]|=previous.bits[i];
     Canvas chrome(frame);
     const bool radioChanged=radioRevision!=ui.com.revision;
     radioRevision=ui.com.revision;
+    if (ui.watching && drawBar) drawHeader=true;
     if (drawHeader || ui.runwayChanged || radioChanged) {
         header(chrome,ui);
         changed.mark(0,0,drawHeader || ui.runwayChanged?Width:135,MapTop);

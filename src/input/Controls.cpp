@@ -8,12 +8,15 @@
 
 namespace atc {
 using radio::Call;
+static_assert(TimetableCount==ShiftChoices);
 Controls::Controls() {
     layout();
 }
 
 void Controls::reset(bool closePair) {
     cancel();
+    page=Page::Radar;
+    watching=paused=false;
     selected=-1;
     drill=Drill::Practice;
     diversion={};
@@ -31,7 +34,9 @@ void Controls::startDrill(Drill mode) {
     drill=mode;
     for (auto& t:tracks) t={};
     if (mode==Drill::Shift) {
-        shift.start(com);
+        recording.clear();
+        personalBest=false;
+        shift.start(com,choice);
         layout();
         return;
     }
@@ -111,11 +116,19 @@ void Controls::cancel() {
 }
 
 bool Controls::advance(uint32_t deltaMs) {
+    if (page!=Page::Radar) return false;
     if (inShift()) {
+        if (shift.finished() || (watching && paused)) return false;
         const uint32_t before=shift.revision;
-        shift.advance(deltaMs,com);
+        if (watching) recording.advance(shift,com,std::min(deltaMs,ShiftMs)*speed);
+        else shift.advance(deltaMs,com);
         runwayChanged=before!=shift.revision;
         if (shift.finished()) {
+            if (!watching) {
+                personalBest=career.finish(shift.scenario,shift.score());
+                savePending=true;
+            }
+            watching=paused=false;
             speakerTap=drillsTap=radioPanel=drillPanel=false;
             weatherPanel=weatherTap=weatherAhead=false;
         }
@@ -345,20 +358,68 @@ Action Controls::shiftPress(int x,int y) {
     }
     if (!PlanButton.contains(x,y) && !NowButton.contains(x,y)) return Action::None;
     const bool plan=PlanButton.contains(x,y);
-    const Order order=Schedule[id].departure?(plan?Order::Queue:Order::Takeoff):
+    const Order order=shift.booking(id).departure?(plan?Order::Queue:Order::Takeoff):
                                              (plan?Order::Hold:Order::Land);
     if (!shift.issue(id,order,com)) return Action::None;
+    recording.record(shift.ms,id,order);
     ordered=id;
     lastOrder=order;
     runwayChanged=true;
     return Action::ShiftOrder;
 }
 
+void Controls::home() {
+    reset();
+    page=Page::Home;
+}
+
+Action Controls::menuPress(int x,int y) {
+    if (page==Page::Career) {
+        if (!CareerBack.contains(x,y)) return Action::None;
+        page=Page::Home;
+    } else if (PortTab.contains(x,y)) choice%=2;
+    else if (LakeTab.contains(x,y)) choice=2+choice%2;
+    else if (DayButton.contains(x,y)) choice-=choice%2;
+    else if (NightButton.contains(x,y)) choice+=1-choice%2;
+    else if (CareerHome.contains(x,y)) page=Page::Career;
+    else if (StartHome.contains(x,y) || PracticeHome.contains(x,y)) {
+        startDrill(StartHome.contains(x,y)?Drill::Shift:Drill::Practice);
+        held=true;
+        return Action::Drill;
+    } else return Action::None;
+    return Action::Menu;
+}
+
+Action Controls::playbackPress(int x,int y) {
+    if (WatchPause.contains(x,y)) paused=!paused;
+    else if (WatchSpeed.contains(x,y)) speed=speed==4?8:speed==8?1:4;
+    else if (WatchExit.contains(x,y)) {
+        paused=false;
+        advance(ShiftMs);
+    } else return Action::None;
+    return Action::Playback;
+}
+
 Action Controls::press(int x,int y,uint32_t now) {
     if (x<0 || x>=Width || y<0 || y>=Height) return Action::None;
+    if (page!=Page::Radar) return menuPress(x,y);
+    if (watching) return playbackPress(x,y);
     if (inShift() && shift.finished()) {
-        if (!ReplayShift.contains(x,y) && !ExitShift.contains(x,y)) return Action::None;
-        startDrill(ReplayShift.contains(x,y)?Drill::Shift:Drill::Practice);
+        if (WatchShift.contains(x,y)) {
+            watching=true;
+            speed=4;
+            for (auto& t:tracks) t={};
+            recording.start(shift,com,shift.scenario);
+            runwayChanged=true;
+            return Action::Playback;
+        }
+        if (ExitShift.contains(x,y)) {
+            home();
+            held=true;
+            return Action::Menu;
+        }
+        if (RetryShift.contains(x,y)) startDrill(Drill::Shift);
+        else return Action::None;
         held=true;
         return Action::Drill;
     }
@@ -382,6 +443,11 @@ Action Controls::press(int x,int y,uint32_t now) {
     }
     if (drillPanel) {
         drillPanel=false;
+        if (HomeButton.contains(x,y)) {
+            home();
+            held=true;
+            return Action::Menu;
+        }
         if (ShiftButton.contains(x,y)) startDrill(Drill::Shift);
         else if (CrossingButton.contains(x,y)) startDrill(Drill::Crossing);
         else if (RunwayButton.contains(x,y)) startDrill(Drill::Runway);

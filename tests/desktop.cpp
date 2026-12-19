@@ -49,6 +49,9 @@ void testPerformance();
 void testDiversion();
 void testPriority();
 void testMayday();
+void testTimetables();
+void testRecording();
+void testCareer();
 
 Action tap(Controls& ui,int x,int y=246) {
     const uint32_t now=ui.traffic.ms;
@@ -309,6 +312,10 @@ void test(Screen screen) {
     testDiversion();
     testPriority();
     testMayday();
+    testTimetables();
+    testRecording();
+    testCareer();
+    fprintf(stderr,"Passed airport menus, four shift schedules, career saves and instant replays.\n");
     fprintf(stderr,"Passed Mayday priority, runway inspection, reopening and emergency replay.\n");
     fprintf(stderr,"Passed diversion entry, BAY vectors, terrain, storm timing, separation and replay.\n");
     testRush();
@@ -521,8 +528,8 @@ void test(Screen screen) {
     ui.advance(ShiftMs);
     checkFrame(true,true);
     assert(ui.shift.finished() && !ui.shift.score());
-    touch(110,Action::Drill);
-    assert(!ui.inShift() && !screen.reportVisible && ui.com.muted);
+    touch(110,Action::Menu);
+    assert(ui.page==Page::Home && !ui.inShift() && !screen.reportVisible && ui.com.muted);
     fprintf(stderr,"Passed shift timing, scoring, labels, routes, full touchscreen replay and report.\n");
     fprintf(stderr,"Passed separation, runway drill, muted alerts and full vs partial frames.\n");
     fprintf(stderr,"Passed WAV and radio tests, live heading readbacks, fuel, runway sequencing, hold, queues, audio, 15/30/60 FPS replay, forecasts, controls, close pair and 480 scene checks with partial redraw.\n");
@@ -556,6 +563,7 @@ int main(int argc,char** argv) {
     Controls ui;
     ui.reset(argc>1 && strcmp(argv[1],"--close-pair")==0);
     if (argc>1 && strcmp(argv[1],"--shift")==0) ui.startDrill(Drill::Shift);
+    if (argc>1 && strcmp(argv[1],"--home")==0) ui.home();
     unsigned ms,previous=0; int selected,x,y;
     std::vector<unsigned char> rgb8(Width*Height*3);
     while (scanf("%u%d%d%d",&ms,&selected,&x,&y)==4) {

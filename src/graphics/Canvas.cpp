@@ -122,6 +122,29 @@ void Canvas::text(int x, int y, const char* s, Font font, Color color) {
     }
 }
 
+// Interpolate 4-bit glyph coverage for titles and the report score.
+int Canvas::largeText(int x,int baseline,const char* s,int scale,Color color,int tracking) {
+    for (;*s;++s) {
+        const Glyph d=glyph(Font::Title,*s);
+        auto coverage=[&](int i,int j) {
+            if (i<0 || j<0 || i>=d.width || j>=d.height) return 0;
+            const int k=j*d.width+i;
+            return (d.data[k/2]>>(k%2?0:4))&15;
+        };
+        for (int j=0;j<=d.height;++j) for (int i=0;i<=d.width;++i) {
+            const int a=coverage(i-1,j-1),b=coverage(i,j-1);
+            const int c=coverage(i-1,j),e=coverage(i,j);
+            for (int v=0;v<scale;++v) for (int u=0;u<scale;++u) {
+                const int weight=(a*(scale-u)+b*u)*(scale-v)+(c*(scale-u)+e*u)*v;
+                pixel(x+(d.left+i)*scale+u-scale+1,baseline+(d.top+j)*scale+v-scale+1,
+                      color,36*weight/(scale*scale)-142);
+            }
+        }
+        x+=scale*d.advance+tracking;
+    }
+    return x;
+}
+
 int Canvas::measure(const char* s, Font font) {
     int width=0;
     for (;*s;++s) width+=glyph(font,*s).advance;

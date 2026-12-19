@@ -1,4 +1,5 @@
 #include "ShiftReport.h"
+#include "Menu.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -9,7 +10,7 @@ constexpr Color navy=rgb(0x071827), slate=rgb(0x103149), edge=rgb(0x31536d);
 constexpr Color white=rgb(0xf1f8ff), soft=rgb(0xbad2e4), cyan=rgb(0x40dcff);
 constexpr Color green=rgb(0x60e5b1), amber=rgb(0xffc070);
 
-void masthead(Canvas& g) {
+void masthead(Canvas& g,int id) {
     // Tower, with a beacon and a glazed cab.
     g.line(25,6,25,12,cyan,1.5f);
     g.dot(25,6,1.6f,cyan);
@@ -19,37 +20,9 @@ void masthead(Canvas& g) {
     g.line(29,14,28,19,navy,1.6f);
     g.rect({21,23,9,8},cyan);
     g.text(46,24,"Shift complete",Font::Title,white);
-    g.text(283,24,"Port Alder",Font::Bold,white);
-    g.rect({369,12,1,15},edge);
-    g.text(382,24,"Runway 07",Font::Bold,soft);
-}
-
-// Interpolate the existing 4-bit glyphs at 3x for the score. This keeps a
-// single typeface without a second set of large digit bitmaps in flash.
-int bigScore(Canvas& g,int x,int baseline,int value) {
-    char digits[12];
-    snprintf(digits,sizeof(digits),"%d",value);
-    for (const char* p=digits;*p;++p) {
-        const Glyph d=glyph(Font::Title,*p);
-        auto coverage=[&](int i,int j) {
-            if (i<0 || j<0 || i>=d.width || j>=d.height) return 0;
-            const int k=j*d.width+i;
-            return (d.data[k/2]>>(k%2?0:4))&15;
-        };
-        for (int j=0;j<=d.height;++j) for (int i=0;i<=d.width;++i) {
-            const int a=coverage(i-1,j-1), b=coverage(i,j-1);
-            const int c=coverage(i-1,j), e=coverage(i,j);
-            for (int v=0;v<3;++v) for (int u=0;u<3;++u) {
-                // Nine weights times 15 levels. Widen the contrast around
-                // half coverage so the enlarged edges stay crisp.
-                int weight=(a*(3-u)+b*u)*(3-v)+(c*(3-u)+e*u)*v;
-                g.pixel(x+(d.left+i)*3+u-2,baseline+(d.top+j)*3+v-2,white,
-                        std::clamp(4*weight-142,0,255));
-            }
-        }
-        x+=3*d.advance;
-    }
-    return x;
+    char title[32];
+    snprintf(title,sizeof(title),"%s   /   %s",airportName(id),shiftName(id));
+    g.text(461-g.measure(title,Font::Bold),24,title,Font::Bold,soft);
 }
 
 void scoreScale(Canvas& g,int score) {
@@ -75,8 +48,15 @@ void scoreScale(Canvas& g,int score) {
 
 void scorecard(Canvas& g,const ShiftReport& r) {
     g.roundRect({14,40,452,96},10,slate);
-    g.text(30,59,"SCORE",Font::Small,cyan);
-    int end=bigScore(g,28,101,r.score);
+    char label[32];
+    if (!r.storageOK) snprintf(label,sizeof(label),"NOT SAVED");
+    else if (r.personalBest && r.score>0) snprintf(label,sizeof(label),"NEW BEST");
+    else snprintf(label,sizeof(label),"BEST   %d",r.best);
+    g.text(29,59,label,Font::Small,r.storageOK?cyan:amber);
+    stars(g,123,55,Career::stars(r.score));
+    char digits[12];
+    snprintf(digits,sizeof(digits),"%d",r.score);
+    const int end=g.largeText(28,101,digits,3,white);
     g.text(end+6,100,"/ 700",Font::Title,soft);
     scoreScale(g,r.score);
     g.rect({195,51,1,74},edge);
@@ -121,28 +101,19 @@ void decision(Canvas& g,const ShiftReport& r) {
 }
 
 void buttons(Canvas& g) {
-    g.roundRect(ExitShift,9,rgb(0x15374e));
-    g.roundRect(ReplayShift,9,cyan);
-    auto label=[&](Box b,const char* text,Color ink) {
-        const int x=b.x+(b.w-g.measure(text,Font::Title)+24)/2;
-        g.text(x,244,text,Font::Title,ink);
-        return x-17;
+    auto button=[&](Box b,const char* label,Color fill,Color ink) {
+        g.roundRect(b,9,fill);
+        g.text(b.x+(b.w-g.measure(label,Font::Title))/2,244,label,Font::Title,ink);
     };
-    const int back=label(ExitShift,"Practice",white);
-    g.line(back-7,239,back+7,239,white,2);
-    g.line(back-7,239,back-1,233,white,2);
-    g.line(back-7,239,back-1,245,white,2);
-    const int reset=label(ReplayShift,"Replay",navy);
-    g.circle(reset,239,7,navy,2);
-    g.rect({reset-10,236,7,8},cyan);
-    g.line(reset-7,236,reset-7,230,navy,2);
-    g.line(reset-7,236,reset-1,236,navy,2);
+    button(ExitShift,"Home",slate,white);
+    button(WatchShift,"Watch replay",slate,cyan);
+    button(RetryShift,"Retry",cyan,navy);
 }
 } // namespace
 
 void drawReport(Canvas& g,const ShiftReport& report) {
     g.rect({0,0,Width,Height},navy);
-    masthead(g);
+    masthead(g,report.scenario);
     scorecard(g,report);
     decision(g,report);
     buttons(g);

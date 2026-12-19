@@ -2,7 +2,7 @@
 
 Build an original touchscreen game about managing arrivals and departures on a shared runway. Bring the pressure of a busy shift to life with a modern, full-colour air traffic display, responsive controls and pilots who talk back through the connected speaker.
 
-**Loop 7C passed the full rescue playtest on the JC4827W543.** In [Drills → Mayday](README.md#handle-a-mayday), send ACA452 toward BAY, hold WJA217 short and give AFR831 priority. The [three-minute shift](README.md#play-a-three-minute-shift) keeps the same schedule and scoring.
+**Loop 8 passed the on-board shift, replay and restart test.** Start with [Port Alder by day](README.md#play-a-three-minute-shift) or try [Lake Haven at night](README.md#choose-a-shift). For the previous rescue exercise, select [Practice → Drills → Mayday](README.md#handle-a-mayday).
 
 ## Design direction
 
@@ -144,7 +144,8 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 - [x] Implement the three-minute scenario below and score completed flights, delays and conflicts.
 - [x] Show an end-of-shift summary with the most consequential decision and a one-tap replay.
 - [x] Playtest the scored shift with Charles on the board and record his gameplay feedback.
-- [ ] Confirm the difficulty and warning clarity, check that the report explains a mistake and try Replay on the touchscreen. Measure frame rate during a scored shift.
+- [ ] Confirm the difficulty and warning clarity, check that the report explains a mistake and try Replay on the touchscreen.
+- [x] Measure frame rate during a scored shift. See the Lake Haven day capture under Loop 8.
 
 **Done when** the reference replay passes and a new player can understand a mistake and try another strategy.
 
@@ -211,10 +212,27 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 
 ### Loop 8 — Menus, progression and high scores
 
-- [ ] Add airport and shift selection, night shifts and career progression. Save best scores and progress using Preferences/NVS.
-- [ ] Use recorded commands for instant replay. Explore an airport editor and shareable daily challenges after playtesting.
+- [x] Offer Port Alder and Lake Haven, each with a distinct day and night timetable. Retain the original Port Alder day shift and keep free play and drills accessible from Home.
+- [x] Add career ranks and per-shift high scores. Store best scores, total shifts and the last completed shift in one versioned Preferences/NVS entry. Read back each completed save. No writes during browsing, abandoned shifts or replay.
+- [x] Record accepted shift orders with timestamps in RAM. Recreate the shift from the report with pause, speed and exit controls.
+- [x] Explore an airport editor and shareable daily challenges after playtesting. See the follow-up options below.
 
 **Done when** players can select a shift, complete it and recover their progress and high scores after restarting the board.
+
+#### Loop 8 results from 19 December 2026
+
+- [x] Day and night maps use a cached background. Port Alder day matches the original pixels. Lake Haven adds a different coastline, terminal and road network. Both airports retain runway 07 and the existing pilot voices.
+- [x] On desktop, each timetable scored 700 with both queued and direct departures at 15, 30 and 60 FPS. Perfect runs cleared the runway at 2:44, 2:42, 2:48 and 2:53 respectively in Port Alder day, Port Alder night, Lake Haven day and Lake Haven night.
+- [x] A full Lake Haven night touchscreen simulation earned three stars. Repeated playback and a lower-scoring retry kept the best score. A further 64 randomized replays reproduced positions and scores. Menu transitions, partial redraws, save round trips and invalid records passed, including AddressSanitizer and UndefinedBehaviorSanitizer.
+- [x] Arduino Maker Workshop compiled and uploaded `atc-jc4827w543` on COM8. The upload hash matched. Maker Workshop reported 1,103,800 bytes of flash (84% of the application partition) and 67,824 bytes of static RAM (20%).
+- [x] The first 60-second COM8 capture showed Home, selection of Lake Haven day, WJA217 queuing and a late ACA452 clearance after the first forced hold. The first 30 seconds of the shift ran at 29.6–30.3 FPS with live weather. Draw and transfer averaged 14.4–23.5 ms per window, with a peak of 47.8 ms. Returning Home early left the records empty.
+- [x] COM8 startup confirmed Loop 8, GT911 touch, all 70 embedded clips and I2S audio. A simulated Preferences test exercised a 28-byte save, a lower-scoring retry, restoration, missing and truncated records and storage errors.
+- [x] Charles completed Port Alder day on the board and confirmed the report and replay worked. A subsequent Maker Workshop reset and capture on COM8 restored exactly one completed shift, a 300-point best, one star and the Trainee rank. Home showed Port Alder day selected. The other three shifts remained unplayed.
+
+#### Follow-up options after playtesting
+
+- **YouTube challenges.** A short code could select an airport, time of day and a deterministic timetable. Include the timetable version so viewers play the same traffic after a firmware update. A host could post one code each day without requiring the board to have Wi-Fi or a clock. Before sharing, run the desktop checks for feasible runway slots, the fuel deadline and a 700-point route.
+- **Airport editor.** A desktop preview could first let creators draw a coastline, terminal, roads and night lights around the existing runway. Moving the runway would also require updating approaches, aircraft tracks, conflict markers and pilot readbacks. A future on-board importer could load a validated airport from microSD. Both options remain design proposals.
 
 ## First shift test case
 

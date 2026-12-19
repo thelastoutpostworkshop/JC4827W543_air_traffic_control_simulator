@@ -6,7 +6,7 @@
 namespace atc {
 constexpr uint32_t ShiftMs=180000, FuelAt=75000;
 constexpr uint32_t BookingLeadMs=30000;
-constexpr int ShiftCount=7, FuelFlight=4;
+constexpr int ShiftCount=7, FuelFlight=4, TimetableCount=4;
 enum class State { Upcoming, Ready, Queued, Inbound, Cleared, Rolling, Done };
 enum class Order { Takeoff, Queue, Land, Hold };
 
@@ -41,8 +41,9 @@ public:
     Conflict warning;
     uint32_t ms=0,revision=0;
     int completed=0,conflicts=0,delaySeconds=0;
-    int focus=-1;
-    void start(radio::Radio& com);
+    int focus=-1,scenario=0;
+    void start(radio::Radio& com,int timetable=0);
+    const Booking& booking(int id) const;
     void advance(uint32_t deltaMs,radio::Radio& com);
     bool issue(int id,Order order,radio::Radio& com);
     bool finished() const { return ms==ShiftMs; }
@@ -57,7 +58,7 @@ public:
     const char* advice() const;
 
 private:
-    enum class Decision { None, Early, Missed, Fuel, Busy, Hold, Late, LeftWaiting };
+    enum class Decision { None, Early, FirstArrival, Missed, Fuel, Busy, Hold, Late, LeftWaiting };
     Decision decision=Decision::None;
     int impact=0;
     void note(Decision reason,int cost);

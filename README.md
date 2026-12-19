@@ -1,6 +1,35 @@
-# Port Alder
+# Tower Control
 
-Control arrivals and departures at a fictional coastal airport on the 480 × 272 **JC4827W543**. Try [Mayday](#handle-a-mayday), tap **Drills → Play shift** for a three-minute challenge or stay in practice to learn the controls.
+Run the tower at Port Alder or Lake Haven on the 480 × 272 **JC4827W543**. Choose an airport, tap **Day shift** or **Night shift**, then **Start shift**. Seven flights share runway 07 for three minutes. The simulator runs offline with built-in voices.
+
+| Choose a shift | Lake Haven at night |
+| --- | --- |
+| ![Home screen with the Port Alder day shift selected](docs/home.png) | ![Night radar with illuminated roads and WJA217 queued behind ACA452](docs/lake-night.png) |
+
+For a first game, try [Port Alder by day](#play-a-three-minute-shift). For free play and [Mayday](#handle-a-mayday), choose **Practice**. Tap **Drills → Home** or **Shift menu → Home** to change airports. Leaving a live shift discards that run. Practice and the drills always use the original Port Alder map.
+
+## Choose a shift
+
+| Airport | Shift | First decision | Watch for |
+| --- | --- | --- | --- |
+| Port Alder | Day | Launch WJA217, then clear ACA452. | Queue POE348 behind JBU624. |
+| Port Alder | Night | Launch WJA217, then clear ACA452. | Queue POE348 for 0:45 between arrivals. |
+| Lake Haven | Day | Queue WJA217, then clear ACA452 before 0:13. | Queue AAL785 ahead of DAL790. |
+| Lake Haven | Night | Queue WJA217, then clear ACA452 before 0:12. | UAL385 calls at 1:15 with just 11 seconds left. |
+
+For a perfect Lake Haven night shift, queue WJA217 immediately and clear ACA452. Clear JBU624 at **0:20**. Clear UAL385 at **1:15** and queue POE348. Clear DAL790 at **1:56** and queue AAL785 at **2:26**. The runway clears at **2:53**.
+
+## Career and instant replay
+
+Open **Career** to see your four best scores. Each shift awards stars at **200**, **450** and **650** points. Your rank advances every three stars, from Trainee to Controller, Senior, Supervisor and finally Tower chief at 12 stars. All shifts are available from the start.
+
+| Career after one shift | Watch replay |
+| --- | --- |
+| ![Three stars for a 700-point night shift](docs/career.png) | ![Replay showing the time and callsign of the last command](docs/replay.png) |
+
+When the report appears at **3:00**, the ESP32 saves the best scores, completed shift count and last completed airport and shift in Preferences (NVS). After a restart, the same shift is selected and your rank is restored. A lower score keeps the previous best. **NOT SAVED** indicates a storage error. No SD card is required.
+
+**Watch replay** reconstructs the last shift from your accepted clearances. The bottom left shows the last command and its time. Tap **Pause**, **Resume**, the speed button to cycle through **4×, 8× and 1×**, or **Report** to skip to the end. Playback is silent and never adds a shift or changes your record. Recordings are available from the report until you leave it or restart the board.
 
 ![WJA217 accelerating on runway 07 while ACA452 holds to the west](docs/radar.png)
 
@@ -55,7 +84,7 @@ After a storm entry, terrain violation, loss of separation or timeout, tap **Ret
 
 ## Play a three-minute shift
 
-Tap **Drills → Play shift**. The clock starts immediately. WJA217 is selected at the runway entrance. Tap **Take off**, then **Land** for ACA452. Landing clearance authorizes touchdown at the time shown on the button. You can give it while the runway is still occupied.
+Choose **Port Alder → Day shift → Start shift**. The clock starts immediately. WJA217 is selected at the runway entrance. Tap **Take off**, then **Land** for ACA452. Landing clearance authorizes touchdown at the time shown on the button. You can give it while the runway is still occupied. From practice, **Drills → Play shift** starts the airport and shift selected on Home.
 
 ![Launch decision at 0:50 with JBU624 on short final](docs/shift.png)
 
@@ -79,9 +108,9 @@ The top bar shows elapsed time, the score and completed flights. A conflict temp
 
 Each completed flight earns 100 points. A delay costs one point per second past the [reference runway times](PLAN.md#first-shift-test-case), rounded up. Departures get five seconds of grace. Delays are counted when the flight clears the runway. Each forced go-around, missed landing clearance or emergency landing without clearance costs 50 points. A warning by itself costs nothing. Scores stop at zero.
 
-At **3:00** the report shows your score, deductions and a decision to revisit. **Replay** starts the same shift immediately. **Practice** returns to free play. Both keep the volume and mute settings.
+At **3:00** the report shows your score, deductions and a decision to revisit. **Retry** starts the same shift immediately. **Home** returns to the airport choices. Both keep the volume and mute settings.
 
-![Shift report after recovering from an early departure](docs/shift-report.png)
+![Shift report with three stars and a new personal best](docs/shift-report.png)
 
 ### Try to recover from an early launch
 
@@ -133,6 +162,8 @@ For custom recordings, preserve the filenames and the meaning of each fragment. 
 
 ## Try the demo
 
+Choose **Practice** on the home screen.
+
 1. Tap **ACA452** or its strip at the bottom. Press **Hold**. The aircraft flies a 25-second circuit and returns to its original position and heading.
 2. Tap **WJA217** near the runway entrance or tap its label. Choose **Take off**. The departure lines up, accelerates, lifts off and climbs. The runway stays **BUSY** for 16 seconds.
 3. Reselect **ACA452**. When its hold ends and the runway is free, press **Land**. The aircraft joins final approach, descends to runway 07 and takes 16 seconds from touchdown to clear the runway. The countdown changes from time to touchdown to time to vacate.
@@ -178,12 +209,15 @@ With AI integration enabled, use the Maker Workshop MCP tools to compile the nam
 
 Watch `[drill]` for exercise starts and `[conflict]` for drill warnings, escalation and resolution. During a scored game, `[shift]` shows orders, runway use, completed flights, delays, conflicts and score. The `[wx]` log records visibility and forecast changes. The `wx=` field in each frame-rate report identifies the active view.
 
+The `[career]` log reports the save check at the end of a shift. After reboot, the best scores appear in Port Alder day, Port Alder night, Lake Haven day and Lake Haven night order. A value of `-1` means unplayed. The `[menu]` entries show the selected shift and current rank progress.
+
 ## Preview and test on a computer
 
 From the repository root, use Python 3 with a C++17 compiler (`g++` or `clang++`). On Windows the script can also use `g++` in the Ubuntu-24.04 WSL distribution. The interactive preview uses Tkinter. PNG export uses Pillow.
 
 ```sh
 python tools/preview.py --test
+python tools/preview.py --home
 python tools/preview.py
 python tools/preview.py --shift
 python tools/preview.py --close-pair
@@ -191,7 +225,7 @@ python tools/preview.py --radio-demo out/pilots.wav
 python tools/preview.py --ms 7000 --flight ACA452 --snapshot out/arrival.png
 ```
 
-Use the mouse to tap, drag and hold. The preview shares the simulation, input logic and drawing code with the board. The interactive desktop window shows captions silently. Use `--radio-demo` to export a 48 kHz stereo sample using the board's mixer. Physical touch and the developer-mode long press run on hardware. Choose `--flight check` for a static preview of the test pattern.
+Use the mouse to tap, drag and hold. Choose `--home` for the airport selection screen. With no arguments the preview starts in practice. The preview shares the simulation, input logic and drawing code with the board. Desktop career scores last for one session. The interactive desktop window shows captions silently. Use `--radio-demo` to export a 48 kHz stereo sample using the board's mixer. Physical touch and the developer-mode long press run on hardware. Choose `--flight check` for a static preview of the test pattern.
 
 The tests compare timed flight commands and a hold, takeoff and landing sequence at 15, 30 and 60 FPS. They also check runway availability at the exact 16-second limit and one tick later, queue advancement, closed holding paths, route prediction, touchscreen controls, label placement, partial redraw, WAV parsing, readback order, gain, mute, low fuel, the command queue and both audio cues.
 
