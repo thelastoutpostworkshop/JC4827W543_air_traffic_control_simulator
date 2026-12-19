@@ -7,7 +7,7 @@ namespace {
 constexpr float DegreesToRadians=0.01745329252f;
 constexpr float PixelsPerKnotSecond=0.021f;
 constexpr int CircleQ=360*4;
-constexpr int TurnQ=3, ReturnTurnQ=4; // 30 and 40 degrees per second
+constexpr int ReturnTurnQ=4; // 40 degrees per second for all edge recoveries
 static_assert(StepMs==25,"Update the per-tick rates when changing the time step");
 
 int normalize(int heading) {
@@ -67,39 +67,39 @@ uint32_t Flight::touchdownMs() const {
     return resumeMs_ ? remainingMs+resumeMs_ : 0;
 }
 
+void Flight::setVector(Point position,int heading,int altitude,int speed) {
+    pos=position;
+    targetHeading=heading;
+    steer(heading*4);
+    targetAltitude=altitudeFt=altitude;
+    targetSpeed=speedKt=speed;
+    speedQ_=speed*4;
+}
+
 void Traffic::spawn(int id,bool closePair) {
     Flight& f=flights[id];
     f=Flight{};
     if (id==Overflight) {
         f.stage=Stage::Overflight;
         f.callsign="AFR831";
-        f.pos=closePair?Point{225,107}:Point{320,83};
-        f.targetHeading=closePair?90:105;
-        f.altitudeFt=8500;
-        f.speedKt=closePair?160:260;
+        if (closePair) f.setVector({225,107},90,8500,160);
+        else f.setVector({320,83},105,8500,260);
     } else {
         f.callsign=requests[id][head_[id]];
         if (id==Arrival) {
             arrivalSpawnMs_=ms;
             f.stage=Stage::Approach;
-            f.pos=closePair?Point{225,87}:Point{68,174};
-            f.targetHeading=closePair?90:70;
-            f.altitudeFt=2000;
-            f.speedKt=160;
+            if (closePair) f.setVector({225,87},90,2000,160);
+            else f.setVector({68,174},70,2000,160);
         } else {
             f.stage=Stage::Ready;
-            f.pos={201,155};
-            f.targetHeading=305;
+            f.setVector({201,155},305,0,0);
         }
     }
-    f.steer(f.targetHeading*4);
-    f.targetAltitude=f.altitudeFt;
-    f.targetSpeed=f.speedKt;
-    f.speedQ_=f.speedKt*4;
 }
 
 void Traffic::reset(bool closePair) {
-    rush=false;
+    rush=diversion=false;
     ms=remainderMs_=0;
     head_[Arrival]=head_[Departure]=0;
     for (int i=0;i<FlightCount;++i) spawn(i,closePair);
@@ -107,15 +107,17 @@ void Traffic::reset(bool closePair) {
 
 void Traffic::startCrossing() {
     reset();
-    for (int id : {Arrival,Overflight}) {
-        Flight& f=flights[id];
-        f.pos={id==Arrival?110.f:322.f,89};
-        f.targetHeading=id==Arrival?90:270;
-        f.steer(f.targetHeading*4);
-        f.targetAltitude=f.altitudeFt=3000;
-        f.targetSpeed=f.speedKt=200;
-        f.speedQ_=f.speedKt*4;
-    }
+    flights[Arrival].setVector({110,89},90,3000,200);
+    flights[Overflight].setVector({322,89},270,3000,200);
+}
+
+void Traffic::startDiversion() {
+    reset();
+    diversion=true;
+    flights[Arrival].setVector({45,109},90,2000,160);
+    flights[Arrival].rates_={3,5,2}; // 30 deg/s, 200 ft/s, 20 kt/s
+    flights[Overflight].setVector({411,92},270,3500,230);
+    flights[Overflight].rates_={2,3,1}; // 20 deg/s, 120 ft/s, 10 kt/s
 }
 
 void Flight::rushFinal(bool second) {
@@ -145,7 +147,7 @@ void Traffic::startRush() {
 }
 
 const char* Traffic::nextCallsign(int id) const {
-    if (rush || (id!=Arrival && id!=Departure)) return nullptr;
+    if (rush || diversion || (id!=Arrival && id!=Departure)) return nullptr;
     return requests[id][(head_[id]+1)%QueueSize];
 }
 
@@ -183,7 +185,7 @@ const char* Traffic::blocked(int id,Clearance c) const {
             return nullptr;
         }
         case Clearance::Next:
-            if (rush) return "Exercise";
+            if (rush || diversion) return "Exercise";
             if (stage!=Stage::Landed && stage!=Stage::Departed) return "In progress";
             return nullptr;
     }
@@ -338,11 +340,11 @@ void Flight::step() {
     int delta=((returning?recovery_:targetHeading)*4-courseQ_+CircleQ)%CircleQ;
     if (delta>CircleQ/2) delta-=CircleQ;
     if (delta) {
-        const int turn=returning?ReturnTurnQ:TurnQ;
+        const int turn=returning?ReturnTurnQ:rates_.turnQ;
         steer((courseQ_+std::clamp(delta,-turn,turn)+CircleQ)%CircleQ);
     }
-    altitudeFt=approach(altitudeFt,targetAltitude,5); // 200 ft/s
-    speedQ_=approach(speedQ_,targetSpeed*4,1);        // 10 kt/s
+    altitudeFt=approach(altitudeFt,targetAltitude,rates_.verticalFt);
+    speedQ_=approach(speedQ_,targetSpeed*4,rates_.speedQ);
     speedKt=(speedQ_+2)/4;
 
     const float distance=speedQ_*(0.25f*PixelsPerKnotSecond*StepMs/1000.f);
@@ -396,6 +398,7 @@ void Traffic::advance(uint32_t elapsedDeltaMs) {
                 priority.lowFuel=true;
             continue;
         }
+        if (diversion) continue;
         Flight& a=flights[Arrival];
         const uint32_t age=ms-remainderMs_-arrivalSpawnMs_;
         if ((a.stage==Stage::Approach || a.stage==Stage::Holding) && age>=LowFuelMs)
@@ -404,11 +407,11 @@ void Traffic::advance(uint32_t elapsedDeltaMs) {
 }
 
 void Traffic::project(const Flight& f,int heading,Point* output,int count) {
-    Flight forecast=f;
-    if (!forecast.returning) forecast.targetHeading=normalize(heading);
+    Flight future=f;
+    if (!future.returning) future.targetHeading=normalize(heading);
     for (int i=0;i<count;++i) {
-        forecast.move(500);
-        output[i]=forecast.pos;
+        future.move(500);
+        output[i]=future.pos;
     }
 }
 } // namespace atc

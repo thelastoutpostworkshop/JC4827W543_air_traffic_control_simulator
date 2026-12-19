@@ -40,6 +40,7 @@ struct Flight {
 
 private:
     friend class Traffic;
+    friend struct Diversion;
     friend Encounter predictSeparation(const Traffic&);
     int courseQ_, speedQ_; // Quarter degrees and quarter knots
     int recovery_;
@@ -47,6 +48,10 @@ private:
     Procedure path_;
     uint32_t resumeMs_=0; // Final approach still to fly after a missed approach
     bool spacing_=false, secondStand_=false;
+    // Per 25 ms tick, in quarter degrees, feet and quarter knots.
+    struct Rates { uint8_t turnQ, verticalFt, speedQ; };
+    Rates rates_{3,5,1};
+    void setVector(Point position,int heading,int altitude,int speed);
     void rushFinal(bool second);
     void extendHold();
     void sample();
@@ -61,11 +66,12 @@ class Traffic {
 public:
     Flight flights[FlightCount];
     uint32_t ms;
-    bool rush=false;
+    bool rush=false, diversion=false;
     Traffic() { reset(); }
     void reset(bool closePair=false);
     void startCrossing();
     void startRush();
+    void startDiversion();
     bool needsSpacing() const { return flights[Arrival].spacing_; }
     uint32_t waitDurationMs() const;
     void advance(uint32_t elapsedDeltaMs);

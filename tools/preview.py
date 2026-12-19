@@ -29,7 +29,7 @@ def build():
                     "tests/desktop.cpp", "tests/traffic.cpp", "tests/runway.cpp", "tests/wave.cpp", "tests/radio.cpp",
                     "tests/rush.cpp", "tests/separation.cpp", "tests/shift.cpp",
                     "tests/shift_track.cpp", "tests/shift_labels.cpp", "tests/weather.cpp",
-                    "tests/label_motion.cpp",
+                    "tests/label_motion.cpp", "tests/performance.cpp", "tests/diversion.cpp",
                     *sources, "-o", target], cwd=ROOT, check=True)
     return launcher + [target]
 
@@ -47,7 +47,7 @@ def render(proc, ms, selected, tap=(-1, -1)):
 def interactive(proc, ms, selected):
     import tkinter as tk
     root = tk.Tk()
-    root.title("Port Alder | Loop 7A")
+    root.title("Port Alder | Loop 7B")
     display = tk.Label(root, bd=0, highlightthickness=0)
     display.pack()
     start = time.monotonic()

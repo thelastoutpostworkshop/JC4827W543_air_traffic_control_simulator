@@ -2,7 +2,7 @@
 
 Build an original touchscreen game about managing arrivals and departures on a shared runway. Bring the pressure of a busy shift to life with a modern, full-colour air traffic display, responsive controls and pilots who talk back through the connected speaker.
 
-**Loop 7A is installed on the JC4827W543.** Tap [WX](README.md#read-the-weather-radar) for a 30-second preview of the moving storms. Charles rated the [three-minute shift](README.md#play-a-three-minute-shift) very good, so the schedule and scoring remain unchanged.
+**Loop 7B is installed on the JC4827W543.** Start [Drills → Divert](README.md#divert-an-arrival-around-a-storm) to guide ACA452 around the storm via BAY. The [three-minute shift](README.md#play-a-three-minute-shift) keeps the same schedule and scoring.
 
 ## Design direction
 
@@ -161,7 +161,7 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 ### Loop 7 — Weather, emergencies and advanced graphics
 
 - [x] **7A — Weather radar.** Add moving simulation-driven storms, an intensity legend, visibility control and a 30-second weather preview to practice, both drills and the scored shift. Keep the original flight timings and scoring.
-- [ ] **7B — Diversions.** Add weather avoidance, terrain restrictions and different aircraft performance. Let the player steer an arrival around a storm and rejoin the approach.
+- [x] **7B — Diversions.** Add weather avoidance, terrain restrictions and different aircraft performance. Let the player steer an arrival around a storm and rejoin the approach.
 - [ ] **7C — Emergencies.** Add Mayday calls, priority landings and temporary runway closures.
 - [x] Check label visibility with weather and active conflicts in the desktop renderer. Measure on-board frame rate with live weather and a low-fuel warning.
 - [ ] Confirm the WX controls, warning readability and frame rate during a conflict drill or scored shift on the physical board.
@@ -184,7 +184,19 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 - [x] A separate desktop stress run covered 60 randomized shifts and 30 practice sessions (486,000 frames). No labels overlapped, obscured a flight or alert, left the map or changed on a repeated redraw. Isolated moves over 24 pixels still occurred, but none repeated on the same flight within half a second while the aircraft was moving less than two pixels per frame.
 - [x] Arduino Maker Workshop compiled and uploaded `atc-jc4827w543` to COM8 and verified the flash hash. Loop 7A.1 used 1,034,360 bytes of flash (78% of the application partition) and 66,392 bytes of static RAM (20%).
 - [x] A 60-second COM8 capture confirmed Loop 7A.1, GT911 touch and all 67 audio clips. Live weather in practice ran at 30.0–30.1 FPS. Drawing and transfer averaged 15.4–17.4 ms per frame, peaking at 31.2 ms. Free heap and PSRAM held at 273,944 and 7,862,396 bytes respectively.
-- [ ] On the touchscreen, start Drills → Crossing. Tap the centre of the traffic banner, then +30s WX. Let ACA452 and AFR831 pass and check both callsigns and the storm over runway 07. The practice capture did not include this drill.
+- [x] The player gave positive feedback on the revised storm rendering and label motion.
+- [ ] Capture the frame rate on COM8 during Drills → Crossing. Tap the centre of the traffic banner, then +30s WX. Check warning readability as ACA452 and AFR831 cross paths and the storm moves over runway 07.
+
+#### Loop 7B results from 19 December 2026
+
+- [x] Add [Drills → Divert](README.md#divert-an-arrival-around-a-storm). Turn ACA452 toward BAY with a drag or one assisted heading, then rejoin runway 07 within 90 seconds. Completion requires landing and vacating the runway. Players can retry or return to practice.
+- [x] Use the live radar samples to detect orange and red storm cores, including with the display hidden or showing the forecast. Check the ridge below 3,000 ft and airborne separation every 25 ms. The heading preview checks 20 seconds ahead and Rejoin checks the full curved final and runway availability.
+- [x] Give ACA452 and AFR831 different turn, climb and acceleration rates in this drill. Keep the existing practice and shift dynamics. The original reference shift and recovery still score 700 and 550.
+- [x] Desktop tests passed for manual and assisted routes at 15, 30 and 60 FPS, loss of separation, the ridge floor, blocked rejoin during takeoff, timeout, replay and partial redraws. Flying straight east enters the storm at 16.825 s. A late turn at 14 s also clips the storm and now shows a warning on the preview. AddressSanitizer and UndefinedBehaviorSanitizer passed.
+- [x] Arduino Maker Workshop verified a fresh build of `atc-jc4827w543` and uploaded it to COM8. The flash hash matched. Loop 7B used 1,040,100 bytes of flash (79% of the application partition) and 67,304 bytes of static RAM (20%).
+- [x] A 60-second COM8 capture confirmed Loop 7B, the GT911 touch controller and 67 of 67 audio clips. Practice with live weather held 30.0 FPS. Draw and transfer averaged 15.4–17.5 ms with a peak of 31.3 ms. Free heap stayed at 273,032 bytes and free PSRAM at 7,862,396 bytes.
+- [ ] Confirm the live frame rate during Divert on COM8. The first capture covered practice only.
+- [x] Charles confirmed the Divert playtest worked on the JC4827W543. ACA452 reached BAY, rejoined runway 07 and completed the landing.
 
 ### Loop 8 — Menus, progression and high scores
 

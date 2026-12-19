@@ -8,6 +8,13 @@ constexpr int W=148,H=96;
 constexpr int Columns=W/2+1,Rows=H/2+1;
 constexpr uint32_t DriftMs=390;
 constexpr int Span=660;
+constexpr int Orange=7;
+
+int leftEdge(int id,uint32_t tick) {
+    constexpr int origin[]={389,127,576};
+    constexpr int margin=(Span-Width)/2;
+    return (origin[id]+Span+margin-int(tick%Span))%Span-margin-W/2;
+}
 
 // A small grid of smooth reflectivity samples for each moving storm.
 // Multiple lobes, wind shear and fine noise produce uneven echo contours.
@@ -39,7 +46,16 @@ float noise(int x,int y,int scale,int seed) {
 
 struct Echoes {
     uint8_t data[3][Rows][Columns];
+    // The flight predictor samples the weather every 25 ms. Cache the two
+    // periodic motions so an exact forecast needs no per-sample trigonometry.
+    int8_t sway[3][160],growth[3][120];
     Echoes() {
+        for (int i=0;i<3;++i) {
+            for (int j=0;j<160;++j)
+                sway[i][j]=int8_t(roundf(7*sinf(j*0.03926991f+i)));
+            for (int j=0;j<120;++j)
+                growth[i][j]=int8_t(roundf(13*sinf(j*0.05235988f+i*2)));
+        }
         for (int id=0;id<3;++id) for (int row=0;row<Rows;++row) {
             for (int col=0;col<Columns;++col) {
                 const int x=col*2,y=row*2;
@@ -58,7 +74,21 @@ struct Echoes {
             }
         }
     }
+
+    // Keep the per-pixel loop inline even in size-optimized firmware.
+    [[gnu::always_inline]] int level(int id,int u,int v,int growth) const {
+        const auto* a=data[id][v/2];
+        const auto* d=data[id][v/2+(v&1)];
+        const int p=u/2,q=p+(u&1);
+        const int strength=(a[p]+a[q]+d[p]+d[q])/4+growth;
+        return strength<18?-1:std::min(11,(strength-18)/15);
+    }
 };
+
+const Echoes& samples() {
+    static const Echoes echoes;
+    return echoes;
+}
 
 struct Band { Color ink; int alpha; };
 constexpr Band levels[]={
@@ -81,28 +111,46 @@ Color blend(Color base,Band band,int x,int y) {
 }
 } // namespace
 
+uint32_t Weather::scanTick(int id,uint32_t time) {
+    // Stagger the scans to avoid refreshing all three regions at once.
+    return (time+id*(DriftMs/Count))/DriftMs;
+}
+
+Weather::Cell Weather::locate(int id,uint32_t tick,int left) {
+    constexpr int latitude[]={129,102,156};
+    const int cx=left+W/2;
+    const int top=latitude[id]+(cx-240)/5-H/2+samples().sway[id][tick%160];
+    const int growth=samples().growth[id][tick%120];
+    return {left,top,growth,tick};
+}
+
+bool Weather::stormAt(Point p,uint32_t time) {
+    const int x=int(roundf(p.x)),y=int(roundf(p.y));
+    if (x<0 || x>=Width || y<MapTop || y>=MapBottom) return false;
+    for (int i=0;i<Count;++i) {
+        const uint32_t tick=scanTick(i,time);
+        const int left=leftEdge(i,tick);
+        if (x<left || x>=left+W) continue;
+        const Cell c=locate(i,tick,left);
+        if (y>=c.y && y<c.y+H && samples().level(i,x-c.x,y-c.y,c.growth)>=Orange) return true;
+    }
+    return false;
+}
+
 void Weather::update(uint32_t time,bool enabled,Damage& restore) {
     if (!enabled && !visible) return;
-    constexpr int origin[]={389,127,576};
-    constexpr int latitude[]={129,102,156};
     auto mark=[&](const Cell& c) {
         const int x0=std::max(c.x,0),x1=std::min(c.x+W,Width);
         const int y0=std::max(c.y,MapTop),y1=std::min(c.y+H,MapBottom);
         if (x0<x1 && y0<y1) restore.mark(x0,y0,x1,y1);
     };
     for (int i=0;i<Count;++i) {
-        // Stagger the scans to avoid refreshing all three regions at once.
         Cell& c=cells[i];
-        const uint32_t tick=(time+i*(DriftMs/Count))/DriftMs;
+        const uint32_t tick=scanTick(i,time);
         if (visible==enabled && c.tick==tick) continue;
         if (visible) mark(c);
         if (!enabled) continue;
-        constexpr int margin=(Span-Width)/2;
-        const int cx=(origin[i]+Span+margin-int(tick%Span))%Span-margin;
-        c.x=cx-W/2;
-        c.y=latitude[i]+(cx-240)/5-H/2+int(roundf(7*sinf((tick%160)*0.03926991f+i)));
-        c.growth=int(roundf(13*sinf((tick%120)*0.05235988f+i*2)));
-        c.tick=tick;
+        c=locate(i,tick,leftEdge(i,tick));
         mark(c);
     }
     visible=enabled;
@@ -110,7 +158,7 @@ void Weather::update(uint32_t time,bool enabled,Damage& restore) {
 
 void Weather::compose(Color* frame,Box b) const {
     if (!visible) return;
-    static const Echoes echoes;
+    const auto& echoes=samples();
     for (int i=0;i<Count;++i) {
         const Cell& c=cells[i];
         const int left=std::max(c.x,b.x),right=std::min(c.x+W,b.x+b.w);
@@ -118,15 +166,10 @@ void Weather::compose(Color* frame,Box b) const {
         const int top=std::max({c.y,b.y,MapTop}),bottom=std::min({c.y+H,b.y+b.h,MapBottom});
         for (int y=top;y<bottom;++y) {
             const int v=y-c.y;
-            const auto* a=echoes.data[i][v/2];
-            const auto* d=echoes.data[i][v/2+(v&1)];
             Color* row=frame+y*Width;
             for (int x=left;x<right;++x) {
-                const int u=x-c.x,p=u/2,q=p+(u&1);
-                const int strength=(a[p]+a[q]+d[p]+d[q])/4+c.growth;
-                if (strength<18) continue;
-                const int index=std::min(11,(strength-18)/15);
-                row[x]=blend(row[x],levels[index],x,y);
+                const int index=echoes.level(i,x-c.x,v,c.growth);
+                if (index>=0) row[x]=blend(row[x],levels[index],x,y);
             }
         }
     }

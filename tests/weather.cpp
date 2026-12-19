@@ -11,6 +11,29 @@ namespace {
 using Pixels=std::vector<Color>;
 constexpr int First=Width*MapTop, End=Width*MapBottom;
 
+void stormCores() {
+    Weather w;
+    Damage restore;
+    Pixels frame(Width*Height);
+    for (uint32_t time:{0u,389u,390u,30000u,60000u,99500u,130000u,172000u}) {
+        std::fill(frame.begin(),frame.end(),0);
+        w.update(time,true,restore);
+        w.compose(frame.data(),{0,0,Width,Height});
+        for (int y=MapTop;y<MapBottom;++y) for (int x=0;x<Width;++x) {
+            // Over black only orange and red have this much red relative
+            // to green. RGB565 gives green six bits and red five.
+            const Color pixel=frame[y*Width+x];
+            const int red=pixel>>11,green=(pixel>>5)&63;
+            const bool core=4*red>3*green;
+            assert(Weather::stormAt({float(x),float(y)},time)==core);
+        }
+    }
+    assert(!Weather::stormAt({242,121},30000));
+    assert(Weather::stormAt({242,121},30000+ForecastMs));
+    assert(!Weather::stormAt({242,121},90000));
+    assert(!Weather::stormAt({242,10},60000));
+}
+
 void runwayCoverage() {
     // Isolate precipitation opacity from the underlying runway paint.
     // Over the storm core even a white base should lose most of its contrast.
@@ -63,6 +86,7 @@ Pixels withoutWeather(Controls ui,const Pixels& wet) {
 } // namespace
 
 void testWeather() {
+    stormCores();
     runwayCoverage();
     Controls ui;
     Pixels frame(Width*Height),map(Width*Height),panel(Width*Height);

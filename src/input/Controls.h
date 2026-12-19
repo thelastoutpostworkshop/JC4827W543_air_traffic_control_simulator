@@ -2,18 +2,20 @@
 #include "../simulation/Conflict.h"
 #include "../audio/Radio.h"
 #include "../gameplay/Shift.h"
+#include "../gameplay/Diversion.h"
 #include "../graphics/Labels.h"
 
 namespace atc {
 enum class Field { None, Heading, Altitude, Speed };
 enum class Action { None, Changed, Choose, Selected, Issued, Cleared, Drill, ShiftOrder };
-enum class Drill { Practice, Crossing, Runway, Shift };
+enum class Drill { Practice, Crossing, Runway, Shift, Diversion };
 
 constexpr int CloseX=426, ValuesX=126, ValueWidth=100;
 constexpr int DrillsX=377;
 constexpr Box ForecastButton{196,220,112,52}, WeatherButton{308,220,118,52};
-constexpr Box ShiftButton{0,220,120,52}, CrossingButton{120,220,102,52},
-              RunwayButton{222,220,102,52}, PracticeButton{324,220,102,52},
+constexpr Box ShiftButton{0,220,96,52}, CrossingButton{96,220,88,52},
+              RunwayButton{184,220,88,52}, PracticeButton{272,220,86,52},
+              DivertButton{358,220,68,52}, RetryButton{240,220,120,52}, ExitButton{360,220,120,52},
               SpaceButton{231,220,249,52};
 constexpr Box PlanButton{124,220,116,52}, NowButton{240,220,150,52},
               CycleButton{390,220,90,52};
@@ -33,6 +35,9 @@ struct Controls {
     bool radioPanel=false, drillPanel=false;
     bool weather=true, weatherPanel=false, weatherAhead=false;
     Drill drill=Drill::Practice;
+    Diversion diversion;
+    bool diverting() const { return drill==Drill::Diversion; }
+    uint32_t weatherTime() const { return elapsed()+(diverting()?DiversionOffset:0); }
     Shift shift;
     Pose poses[ShiftCount]{};
     Box shiftLabels[ShiftCount]{};

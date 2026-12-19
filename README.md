@@ -20,7 +20,23 @@ Tap **WX** at the top to open the legend and weather controls. If a warning repl
 | --- | --- |
 | ![Live radar over the bay](docs/weather.png) | ![The storm moves over runway 07 in the 30-second forecast](docs/forecast.png) |
 
-The same aircraft positions appear in these two desktop renders. In Loop 7A, weather is a visual aid. Flying through rain has no effect on aircraft motion, clearances or scoring. The original seven-flight strategy still works.
+These two desktop renders show the same aircraft positions. Weather affects flight decisions in **Divert**. Practice, Crossing, Runway and the scored shift keep their original rules.
+
+## Divert an arrival around a storm
+
+Tap **Drills → Divert**. ACA452 is selected, flying east at 2,000 ft. Its current heading takes it into the storm in about 17 seconds. Your goal is to reach the turquoise **BAY** circle and clear the arrival to land on runway 07.
+
+| Opening decision | Ready to rejoin |
+| --- | --- |
+| ![ACA452 approaching a storm with BAY to the southeast](docs/divert.png) | ![BAY reached with the green Rejoin button enabled](docs/bay.png) |
+
+1. **Turn early.** Drag from ACA452 toward the centre of BAY and release. A green preview shows a route clear of weather and terrain for the next 20 seconds. A red preview marks a predicted hazard. Drag back to cancel. For an assisted turn, tap **To BAY** in the first ten seconds. This sets one heading, so you can still adjust the flight.
+2. **Watch the ridge and the radar.** The hatched ridge requires at least 3,000 ft. Avoid orange and red storm cores at any altitude. The alert shows the threatened flight and time to entry. The live hazards remain active with **Hide WX** or **+30s WX** selected.
+3. **Rejoin runway 07.** When ACA452 enters the circle, **BAY reached** appears. Tap **Rejoin** as soon as it turns green. This clears the curved approach and landing. A busy runway or an unsafe final blocks the clearance. The 90-second limit applies to issuing the clearance. Let the aircraft roll out and park to complete the drill.
+
+The other aircraft remain controllable. Keep them separated. ACA452 turns at 30 degrees per second and changes altitude at 200 ft per second in the simulation. AFR831 turns at 20 degrees per second and changes altitude at 120 ft per second. Allow it more time to respond.
+
+After a storm entry, terrain violation, loss of separation or timeout, tap **Retry**. After landing, **Replay** starts the same drill. **Practice** returns to free play.
 
 ## Play a three-minute shift
 
@@ -166,7 +182,7 @@ The tests compare timed flight commands and a hold, takeoff and landing sequence
 
 The conflict tests compare the airborne forecast against actual motion in 25 ms steps and exercise the muted controls, warning priority and both runway decisions. Shift tests replay all seven flights with direct and queued departures, compare full and partial redraws through both reports, and check one-tap replay, randomized clearances and an unattended shift.
 
-The weather tests compare the forecast to the future live radar with aircraft positions fixed. They also check label and warning visibility, changes to the weather controls, full and partial redraws, and visibility after replay.
+The weather tests compare the forecast to the future live radar with aircraft positions fixed. They check storm detection against rendered pixels, label and warning visibility, partial redraws and visibility after replay. Diversion replays exercise manual and assisted turns, the terrain floor, storm entry, separation, runway occupancy and landing at 15, 30 and 60 FPS.
 
 ## Regenerate the voice bank
 

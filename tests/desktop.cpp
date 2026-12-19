@@ -45,6 +45,8 @@ void testShiftTrack();
 void testShiftLabels();
 void testWeather();
 void testLabelMotion();
+void testPerformance();
+void testDiversion();
 
 Action tap(Controls& ui,int x,int y=246) {
     const uint32_t now=ui.traffic.ms;
@@ -301,6 +303,9 @@ void test(Screen screen) {
     testShiftLabels();
     testWeather();
     testLabelMotion();
+    testPerformance();
+    testDiversion();
+    fprintf(stderr,"Passed diversion entry, BAY vectors, terrain, storm timing, separation and replay.\n");
     testRush();
     testAlerts();
     testControls();

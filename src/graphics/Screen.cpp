@@ -2,6 +2,7 @@
 #include "Map.h"
 #include "ShiftView.h"
 #include "ShiftReport.h"
+#include "DiversionMap.h"
 #include <cstdio>
 #include <cmath>
 #include <cstring>
@@ -76,7 +77,14 @@ static void header(Canvas& g,const Controls& ui) {
     g.text(386,13,"Drills",Font::Bold,cyan);
     g.line(431,7,435,11,cyan,1.8f);
     g.line(435,11,439,7,cyan,1.8f);
-    if (scene.rush) {
+    if (ui.diverting()) {
+        g.text(386,25,"Divert",Font::Small,soft);
+        if (a.stage==Stage::Approach && !ui.diversion.finished()) {
+            const uint32_t left=(JoinLimit-scene.ms+999)/1000;
+            snprintf(line,sizeof(line),"%u:%02u",unsigned(left/60),unsigned(left%60));
+            g.text(444,20,line,Font::Small,left<=15?amber:white);
+        }
+    } else if (scene.rush) {
         const uint32_t sec=50+scene.ms/1000;
         snprintf(line,sizeof(line),"%u:%02u",unsigned(sec/60),unsigned(sec%60));
         g.text(444,20,line,Font::Small,white);
@@ -107,6 +115,30 @@ static void header(Canvas& g,const Controls& ui) {
         return;
     }
 
+    if (ui.diverting()) {
+        const auto& d=ui.diversion;
+        const Threat& risk=d.risk;
+        if (d.finished()) {
+            const bool success=d.result==Outcome::Parked;
+            g.text(200,20,success?"Runway 07 clear":"Drill stopped",Font::Bold,success?green:red);
+        } else if (risk.active()) {
+            const Color tint=risk.seconds<=10?red:amber;
+            g.roundRect({193,2,180,25},5,risk.seconds<=10?rgb(0x541f30):rgb(0x453320));
+            warning(g,205,15,tint);
+            g.text(217,13,risk.kind==Outcome::Storm?"Storm ahead":"Terrain ahead",Font::Bold,tint);
+            g.text(217,25,scene.flights[risk.id].callsign,Font::Small,white);
+            snprintf(line,sizeof(line),"%ds",risk.seconds);
+            g.text(367-g.measure(line,Font::Bold),20,line,Font::Bold,tint);
+        } else if (a.stage==Stage::Approach) {
+            g.text(199,13,d.title(),Font::Bold,green);
+            g.text(199,25,d.captured?(d.blocked?d.blocked:"Rejoin runway 07"):"Keep clear of storms",Font::Small,soft);
+        } else {
+            g.text(199,20,a.stage==Stage::Final?"Final 07":"Rollout 07",Font::Bold,green);
+            snprintf(line,sizeof(line),"%ds",a.secondsLeft());
+            g.text(367-g.measure(line,Font::Bold),20,line,Font::Bold,white);
+        }
+        return;
+    }
     const int occupant=scene.occupant();
     const bool busy=occupant>=0;
     const Flight& next=other.stage==Stage::Final &&
@@ -217,10 +249,13 @@ void commandBar(Canvas& g,const Controls& ui) {
     char value[12];
     snprintf(value,sizeof(value),hdg?"%03d":"%d",ui.draft);
     if (ui.dragging) {
-        g.roundRect({117,225,76,42},7,rgb(0x124035));
-        centered(g,{117,225,76,42},252,value,Font::Title,green);
-        g.circle(177,240,2,green,1.3f);
-        g.text(213,243,"Release to turn",Font::Title,green);
+        const auto& risk=ui.diversion.preview;
+        const Color tint=risk.active()?red:green;
+        g.roundRect({117,225,76,42},7,risk.active()?rgb(0x541f30):rgb(0x124035));
+        centered(g,{117,225,76,42},252,value,Font::Title,tint);
+        g.circle(177,240,2,tint,1.3f);
+        g.text(213,243,!risk.active()?"Release to turn":
+               risk.kind==Outcome::Storm?"Storm on route":"Terrain below 3000 ft",Font::Title,tint);
         g.text(213,260,"Drag back to cancel",Font::Body,soft);
         return;
     }
@@ -235,7 +270,7 @@ void commandBar(Canvas& g,const Controls& ui) {
     centered(g,middle,242,"TARGET",Font::Small,soft);
     centered(g,middle,261,value,Font::Title,cyan);
     if (hdg) g.circle(243,250,2,cyan,1.3f);
-    centered(g,Apply,251,"Apply",Font::Bold,white);
+    centered(g,Apply,251,"Apply",Font::Bold,ui.diversion.preview.active()?red:white);
     closeIcon(g);
 }
 
@@ -264,13 +299,20 @@ void runwayBar(Canvas& g,const Controls& ui) {
         return;
     }
     if (f.stage==Stage::Approach) {
-        clearance(HoldButton,Clearance::Hold,"25 sec",button);
-        clearance(LandButton,Clearance::Land,"RWY 07",enabled);
+        if (ui.diverting()) {
+            const auto& d=ui.diversion;
+            action(HoldButton,d.captured?"BAY":"To BAY",d.captured?"Reached":f.returning?"Returning":"Turn",
+                   enabled,d.captured || f.returning);
+            action(LandButton,"Rejoin",d.blocked?d.blocked:"Land 07",rgb(0x08634e),d.blocked!=nullptr);
+        } else {
+            clearance(HoldButton,Clearance::Hold,"25 sec",button);
+            clearance(LandButton,Clearance::Land,"RWY 07",enabled);
+        }
         action(VectorsButton,"Vectors","HDG  ALT  SPD",button);
         return;
     }
     if (f.stage==Stage::Landed || f.stage==Stage::Departed) {
-        if (traffic.rush) {
+        if (traffic.rush || traffic.diversion) {
             centered(g,NextButton,251,"Runway vacated",Font::Bold,green);
         } else {
             char next[24];
@@ -314,15 +356,35 @@ void bar(Canvas& g,const Controls& ui) {
             centered(g,b,243,title,Font::Bold,white);
             centered(g,b,259,detail,Font::Small,b.x==0?white:cyan);
         };
-        start(ShiftButton,ui.inShift()?"Restart":"Play shift","3 min / 7 flights");
+        start(ShiftButton,ui.inShift()?"Restart":"Play shift","3 min");
         start(CrossingButton,"Crossing","Separation");
         start(RunwayButton,"Runway","Start 0:50");
         start(PracticeButton,"Practice","Free play");
+        start(DivertButton,"Divert","Storm");
         closeIcon(g);
         return;
     }
     if (ui.inShift()) {
         shiftBar(g,ui.shift);
+        return;
+    }
+    if (ui.diverting() && ui.diversion.finished()) {
+        const auto& d=ui.diversion;
+        const bool success=d.result==Outcome::Parked;
+        const Color tint=success?green:red;
+        g.rect({0,MapBottom,Width,2},tint);
+        g.text(11,243,d.title(),Font::Title,tint);
+        char detail[48];
+        if (success) snprintf(detail,sizeof(detail),"ACA452 parked in %us",unsigned(ui.elapsed()/1000));
+        else if (d.result==Outcome::Timeout) snprintf(detail,sizeof(detail),"Rejoin within 90 seconds");
+        else if (d.result==Outcome::Separation) snprintf(detail,sizeof(detail),"Keep flights 1000 ft apart");
+        else snprintf(detail,sizeof(detail),"%s   %s",ui.traffic.flights[d.affected].callsign,
+                      d.result==Outcome::Storm?"Avoid orange and red":"Climb to 3000 ft");
+        g.text(11,260,detail,Font::Small,soft);
+        for (Box b:{RetryButton,ExitButton})
+            g.roundRect({b.x+3,225,b.w-6,42},7,b.x==RetryButton.x?enabled:button);
+        centered(g,RetryButton,251,success?"Replay":"Retry",Font::Bold,white);
+        centered(g,ExitButton,251,"Practice",Font::Bold,white);
         return;
     }
     if (ui.showSpacing()) {
@@ -411,7 +473,7 @@ void route(Canvas& g,const Controls& ui) {
         return;
     }
     const bool preview=ui.dragging || ui.edit==Field::Heading;
-    const Color color=preview?green:cyan;
+    const Color color=preview?(ui.diversion.preview.active()?red:green):cyan;
     for (int i=0;i<Controls::PathSize;++i) {
         Point p=ui.path[i];
         if (i%4<2) {
@@ -427,9 +489,9 @@ void route(Canvas& g,const Controls& ui) {
         const float a=(ui.draft-90)*0.01745329252f;
         const float c=cosf(a),s=sinf(a);
         const Point tip{f.pos.x+49*c,f.pos.y+49*s};
-        g.line(f.pos.x+21*c,f.pos.y+21*s,tip.x,tip.y,green,1.3f);
+        g.line(f.pos.x+21*c,f.pos.y+21*s,tip.x,tip.y,color,1.3f);
         for (int side : {-1,1})
-            g.line(tip.x,tip.y,tip.x-6*c+side*4*s,tip.y-6*s-side*4*c,green,2);
+            g.line(tip.x,tip.y,tip.x-6*c+side*4*s,tip.y-6*s-side*4*c,color,2);
     }
 }
 
@@ -526,7 +588,7 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
     }
     // Composite only the tile runs uncovered by moving aircraft or by
     // the current weather scan. Never write weather into the static map.
-    weather.update(ui.elapsed()+(ui.weatherAhead?ForecastMs:0),ui.weather,previous);
+    weather.update(ui.weatherTime()+(ui.weatherAhead?ForecastMs:0),ui.weather,previous);
     previous.visit([&](Box b) {
         for (int y=std::max(b.y,MapTop); y<std::min(b.y+b.h,MapBottom); ++y) {
             int at=y*Width+b.x;
@@ -555,7 +617,19 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
     if (ui.inShift()) {
         shiftMap(g,ui);
     } else {
-        if (selected>=0) route(g,ui);
+        const auto& d=ui.diversion;
+        const bool preview=ui.dragging || ui.edit==Field::Heading;
+        const Threat& threat=preview?d.preview:d.risk;
+        if (ui.diverting()) diversionMap(g,ui.traffic.flights[Arrival].stage==Stage::Approach,d.captured,
+            (d.finished()?d.result:threat.kind)==Outcome::Terrain);
+        if (selected>=0 && !d.finished()) route(g,ui);
+        if (ui.diverting() && !d.finished() && threat.active() && !ui.conflict.active()) {
+            const auto p=threat.point;
+            const Color tint=preview || threat.seconds<=10?red:amber;
+            g.dot(p.x,p.y,9,panel);
+            g.circle(p.x,p.y,9,tint,1.6f);
+            warning(g,int(p.x),int(p.y),tint);
+        }
         if (ui.conflict.active()) drawConflict(g,ui);
         for (int i=0;i<FlightCount;++i)
             if (i!=selected) aircraft(g,ui,i,false);
@@ -569,12 +643,14 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
         header(chrome,ui);
         changed.mark(0,0,drawHeader || ui.runwayChanged?Width:135,MapTop);
     }
-    if (drawBar || ui.runwayChanged || (radioChanged && ui.radioPanel)) {
+    const bool vectorPreview=ui.diverting() && (ui.dragging || ui.edit==Field::Heading);
+    if (drawBar || ui.runwayChanged || (radioChanged && ui.radioPanel) || vectorPreview) {
         bar(chrome,ui);
-        changed.mark(0,MapBottom,hintOnly && !ui.runwayChanged && !ui.radioPanel && !ui.weatherPanel?ValuesX:Width,Height);
+        const bool hint=hintOnly && !ui.runwayChanged && !ui.radioPanel && !ui.weatherPanel && !vectorPreview;
+        changed.mark(0,MapBottom,hint?ValuesX:Width,Height);
     }
     // A single tile row keeps progress smooth between countdown updates.
-    if (!ui.inShift() && !ui.radioPanel && !ui.drillPanel && !ui.weatherPanel && !ui.showSpacing() &&
+    if (!ui.inShift() && !ui.diversion.finished() && !ui.radioPanel && !ui.drillPanel && !ui.weatherPanel && !ui.showSpacing() &&
         selected>=0 && ui.traffic.flights[selected].remainingMs) {
         const auto& f=ui.traffic.flights[selected];
         const Color tint=ui.traffic.occupant()==selected?amber:cyan;

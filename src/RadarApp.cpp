@@ -17,7 +17,7 @@ Color* allocateFrame() {
 void RadarApp::begin() {
     const uint32_t waiting=millis();
     while (!Serial && millis()-waiting<900) delay(10);
-    Serial.println("\n[atc] Port Alder / Loop 7A.1 / atc-jc4827w543");
+    Serial.println("\n[atc] Port Alder / Loop 7B / atc-jc4827w543");
     if (!board::begin(ui_.com)) return;
 #if ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
     // A closed serial capture must never stall the display on USB backpressure.
@@ -35,7 +35,7 @@ void RadarApp::begin() {
     nextFrameUs_=micros()+FrameUs;
     ready_=true;
     board::acknowledge(); // One ready chime lets us check sound without a touch.
-    Serial.println("[atc] Tower online. Tap WX for live weather or the 30-second forecast.");
+    Serial.println("[atc] Tower online. Drills > Divert. Route ACA452 via BAY and rejoin 07.");
 }
 
 void RadarApp::refresh(bool controls, bool hintOnly) {
@@ -107,6 +107,12 @@ void RadarApp::logStats(uint32_t now) {
         } else {
             const Flight& a=ui_.traffic.flights[Arrival];
             const Flight& d=ui_.traffic.flights[Departure];
+            if (ui_.diverting()) {
+                const auto& drill=ui_.diversion;
+                const auto& risk=drill.risk;
+                Serial.printf("[divert] %s bay=%d risk=%s eta=%ds\n",drill.title(),
+                    int(drill.captured),!risk.active()?"clear":risk.kind==Outcome::Storm?"storm":"terrain",risk.seconds);
+            }
             const int busy=ui_.traffic.occupant();
             Serial.printf("[rwy] 07 %s | %s %s %ds | %s %s %ds\n",
                 busy<0?"OPEN":ui_.traffic.flights[busy].callsign,
@@ -174,7 +180,7 @@ void RadarApp::update() {
             if (action==Action::Drill) {
                 closePair_=false;
                 Serial.printf("[drill] %s muted=%d\n",ui_.inShift()?"Shift":ui_.traffic.rush?"Runway":
-                    ui_.drill==Drill::Crossing?"Crossing":"Practice",int(ui_.com.muted));
+                    ui_.drill==Drill::Crossing?"Crossing":ui_.diverting()?"Divert":"Practice",int(ui_.com.muted));
             }
             if (action==Action::ShiftOrder) {
                 const char* name=ui_.lastOrder==Order::Takeoff?"Take off":ui_.lastOrder==Order::Queue?"Queue":

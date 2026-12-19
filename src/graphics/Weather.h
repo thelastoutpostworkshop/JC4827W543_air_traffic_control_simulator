@@ -10,6 +10,8 @@ class Weather {
 public:
     void update(uint32_t time,bool enabled,Damage& restore);
     void compose(Color* frame,Box restored) const;
+    // Orange and red returns at the nearest map pixel, even with WX hidden.
+    static bool stormAt(Point p,uint32_t time);
 
 private:
     static constexpr int Count=3;
@@ -17,6 +19,8 @@ private:
         int x=0,y=0,growth=0;
         uint32_t tick=0;
     };
+    static uint32_t scanTick(int id,uint32_t time);
+    static Cell locate(int id,uint32_t tick,int left);
     Cell cells[Count]{};
     bool visible=false;
 };

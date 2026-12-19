@@ -1,5 +1,6 @@
 #include "Controls.h"
 #include "../graphics/Labels.h"
+#include "../graphics/DiversionMap.h"
 #include "../graphics/ShiftLabels.h"
 #include "../graphics/ShiftReport.h"
 #include <algorithm>
@@ -15,6 +16,7 @@ void Controls::reset(bool closePair) {
     cancel();
     selected=-1;
     drill=Drill::Practice;
+    diversion={};
     com.clear();
     for (auto& t:tracks) t={};
     traffic.reset(closePair);
@@ -33,6 +35,10 @@ void Controls::startDrill(Drill mode) {
         return;
     }
     if (mode==Drill::Crossing) traffic.startCrossing();
+    if (mode==Drill::Diversion) {
+        traffic.startDiversion();
+        selected=Arrival;
+    }
     if (mode==Drill::Runway) {
         traffic.startRush();
         selected=Departure;
@@ -45,6 +51,14 @@ void Controls::scan(bool force) {
     // Reuse the projection between scans, but keep the countdown live.
     uint32_t age=traffic.ms-projectedAt;
     if (force || age>=250 || (encounter.etaMs && age>=encounter.etaMs)) {
+        if (diverting() && !diversion.finished()) {
+            const auto previous=diversion.risk;
+            const auto reason=diversion.blocked;
+            diversion.scan(traffic);
+            if (previous.kind!=diversion.risk.kind || previous.id!=diversion.risk.id ||
+                previous.seconds!=diversion.risk.seconds || reason!=diversion.blocked)
+                runwayChanged=true;
+        }
         encounter=predictSeparation(traffic);
         projectedAt=traffic.ms;
         age=0;
@@ -69,8 +83,14 @@ void Controls::layout() {
     const bool showPath=selected>=0 && (traffic.flights[selected].airborne() ||
         traffic.flights[selected].stage==Stage::Takeoff || traffic.flights[selected].stage==Stage::Landing);
     if (showPath) Traffic::project(traffic.flights[selected],routeHeading(),path,PathSize);
-    placeLabels(traffic.flights,labels,path,showPath && dragging?PathSize:0,
-                conflict.active()?&conflict.point:nullptr,tracks,elapsed());
+    const bool preview=dragging || edit==Field::Heading;
+    if (diverting()) {
+        diversion.preview=preview && showPath?
+            Diversion::project(traffic.flights[selected],selected,routeHeading(),traffic.ms):Threat{};
+    }
+    const Point* marker=conflict.active()?&conflict.point:nullptr;
+    if (!marker && diverting() && !diversion.captured) marker=&Bay;
+    placeLabels(traffic.flights,labels,path,showPath && dragging?PathSize:0,marker,tracks,elapsed());
 }
 
 void Controls::cancel() {
@@ -106,7 +126,27 @@ bool Controls::advance(uint32_t deltaMs) {
     const uint32_t before=traffic.ms;
     const int aSec=a.secondsLeft(), dSec=d.secondsLeft();
     const bool slot=a.stage==Stage::Final && a.remainingMs>=RunwayMs;
-    traffic.advance(deltaMs);
+    bool captured=false;
+    if (diverting()) {
+        if (diversion.finished()) {
+            runwayChanged=false;
+            return false;
+        }
+        const bool wasCaptured=diversion.captured;
+        diversion.advance(traffic,deltaMs);
+        captured=!wasCaptured && diversion.captured;
+        if (diversion.finished()) {
+            const bool contact=held;
+            cancel();
+            held=contact;
+            conflict={};
+            diversion.risk={};
+            com.alert(radio::Alert::None);
+            if (diversion.result==Outcome::Parked) com.say(a.callsign,Call::Vacated);
+            runwayChanged=true;
+            return true;
+        }
+    } else traffic.advance(deltaMs);
     // Space out first contacts. Don't play stale requests after a long skip.
     auto crossed=[&](uint32_t at) {
         return before<at && traffic.ms>=at && traffic.ms-at<1000;
@@ -122,11 +162,11 @@ bool Controls::advance(uint32_t deltaMs) {
     if (beforeA!=a.stage && a.stage==Stage::Landed) com.say(a.callsign,Call::Vacated);
     if (beforeD==Stage::Waiting && d.stage==Stage::Ready) com.say(d.callsign,Call::Ready);
     if (beforeD==Stage::Takeoff && d.stage==Stage::Departed) com.say(d.callsign,Call::Airborne);
-    runwayChanged=beforeOther!=other.stage || otherSec!=other.secondsLeft() ||
+    runwayChanged=captured || beforeOther!=other.stage || otherSec!=other.secondsLeft() ||
         spacing!=traffic.needsSpacing() || otherFuel!=other.lowFuel ||
         beforeA!=a.stage || beforeD!=d.stage || fuel!=a.lowFuel || aSec!=a.secondsLeft() ||
         dSec!=d.secondsLeft() || slot!=(a.stage==Stage::Final && a.remainingMs>=RunwayMs);
-    scan(spacing!=traffic.needsSpacing());
+    scan(captured || spacing!=traffic.needsSpacing() || (diverting() && runwayChanged));
     if (!f) return runwayChanged;
     if (f->returning && !returning) {
         canDrag=dragging=false;
@@ -181,6 +221,16 @@ Action Controls::runway(int x,int y) {
         return Action::Changed;
     }
     Clearance request;
+    if (diverting() && selected==Arrival && stage==Stage::Approach) {
+        if (HoldButton.contains(x,y)) {
+            const auto& f=traffic.flights[Arrival];
+            if (diversion.captured || f.returning) return Action::None;
+            edit=Field::Heading;
+            draft=Diversion::bayHeading(f.pos);
+            return issue();
+        }
+        if (LandButton.contains(x,y) && diversion.checkFinal(traffic)) return Action::None;
+    }
     if (traffic.needsSpacing() && selected==Arrival && SpaceButton.contains(x,y)) request=Clearance::Hold;
     else if (stage==Stage::Approach && HoldButton.contains(x,y)) request=Clearance::Hold;
     else if (stage==Stage::Approach && LandButton.contains(x,y)) request=Clearance::Land;
@@ -281,6 +331,7 @@ Action Controls::press(int x,int y,uint32_t now) {
         else if (CrossingButton.contains(x,y)) startDrill(Drill::Crossing);
         else if (RunwayButton.contains(x,y)) startDrill(Drill::Runway);
         else if (PracticeButton.contains(x,y)) startDrill(Drill::Practice);
+        else if (DivertButton.contains(x,y)) startDrill(Drill::Diversion);
         else return Action::Changed;
         held=true;
         return Action::Drill;
@@ -295,6 +346,12 @@ Action Controls::press(int x,int y,uint32_t now) {
         return Action::Changed;
     }
     if (inShift()) return shiftPress(x,y);
+    if (diverting() && diversion.finished()) {
+        if (!RetryButton.contains(x,y) && !ExitButton.contains(x,y)) return Action::None;
+        startDrill(RetryButton.contains(x,y)?Drill::Diversion:Drill::Practice);
+        held=true;
+        return Action::Drill;
+    }
     if (count) {
         for (int i=0;i<count;++i)
             if (choiceBox(i).contains(x,y)) return select(options[i]);
