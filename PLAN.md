@@ -2,7 +2,7 @@
 
 Build an original touchscreen game about managing arrivals and departures on a shared runway. Bring the pressure of a busy shift to life with a modern, full-colour air traffic display, responsive controls and pilots who talk back through the connected speaker.
 
-**Loop 7B is installed on the JC4827W543.** Start [Drills → Divert](README.md#divert-an-arrival-around-a-storm) to guide ACA452 around the storm via BAY. The [three-minute shift](README.md#play-a-three-minute-shift) keeps the same schedule and scoring.
+**Loop 7C passed the full rescue playtest on the JC4827W543.** In [Drills → Mayday](README.md#handle-a-mayday), send ACA452 toward BAY, hold WJA217 short and give AFR831 priority. The [three-minute shift](README.md#play-a-three-minute-shift) keeps the same schedule and scoring.
 
 ## Design direction
 
@@ -162,7 +162,7 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 
 - [x] **7A — Weather radar.** Add moving simulation-driven storms, an intensity legend, visibility control and a 30-second weather preview to practice, both drills and the scored shift. Keep the original flight timings and scoring.
 - [x] **7B — Diversions.** Add weather avoidance, terrain restrictions and different aircraft performance. Let the player steer an arrival around a storm and rejoin the approach.
-- [ ] **7C — Emergencies.** Add Mayday calls, priority landings and temporary runway closures.
+- [x] **7C — Emergencies.** Add Mayday calls, priority landings and temporary runway closures.
 - [x] Check label visibility with weather and active conflicts in the desktop renderer. Measure on-board frame rate with live weather and a low-fuel warning.
 - [ ] Confirm the WX controls, warning readability and frame rate during a conflict drill or scored shift on the physical board.
 
@@ -197,6 +197,17 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 - [x] A 60-second COM8 capture confirmed Loop 7B, the GT911 touch controller and 67 of 67 audio clips. Practice with live weather held 30.0 FPS. Draw and transfer averaged 15.4–17.5 ms with a peak of 31.3 ms. Free heap stayed at 273,032 bytes and free PSRAM at 7,862,396 bytes.
 - [ ] Confirm the live frame rate during Divert on COM8. The first capture covered practice only.
 - [x] Charles confirmed the Divert playtest worked on the JC4827W543. ACA452 reached BAY, rejoined runway 07 and completed the landing.
+
+#### Loop 7C results from 19 December 2026
+
+- [x] Add a dedicated [Mayday drill](README.md#handle-a-mayday) with three fixed flight controls. Divert ACA452 via BAY early. Hold WJA217 short before clearing AFR831, with both commands due before 0:16. Leave the shift schedule and earlier drills intact.
+- [x] AFR831 touches down at 0:18. After rollout, runway 07 closes from 0:34 until 0:46. An inspection vehicle traverses the runway between yellow crosses. Both departure and arrival clearances are blocked during inspection.
+- [x] Slow the front to half speed in this exercise. The weather forecast, hazards and flight previews use the same clock. Offer a 25-second hold after BAY only when the complete orbit is clear. Once the runway reopens, the player can rejoin or give WJA217 a departure slot first.
+- [x] Add three speech clips for the Mayday, priority request and landing readback. The embedded bank and optional HD pack both contain 70 clips. Desktop checks covered priority, interruption, replay and muted captions.
+- [x] Desktop tests covered the 15.999 s clearance and 16 s failure boundary, live and hidden storms, forecast timing, holding choices, closed runway interlocks, reopening, inspection animation, label motion, partial screen updates, retry and both landings. AddressSanitizer and UndefinedBehaviorSanitizer passed.
+- [x] Arduino Maker Workshop compiled and uploaded `atc-jc4827w543` to COM8 with a matching flash hash. Loop 7C used 1,077,376 bytes of flash (82% of the application partition) and 67,352 bytes of static RAM (20%).
+- [x] A 60-second COM8 capture confirmed all 70 embedded clips, the Mayday call, the hold and landing commands, and AFR831's rollout. The radar ran at 27–29 FPS on final and 29.8 FPS during rollout. Free heap and PSRAM remained steady at 272,984 and 7,862,396 bytes. Without a turn, ACA452 entered the storm at 0:21.9.
+- [x] Charles confirmed the full rescue on the JC4827W543, including the audible Mayday, the 12-second inspection closure and **Emergency resolved** after ACA452 rejoined runway 07.
 
 ### Loop 8 — Menus, progression and high scores
 

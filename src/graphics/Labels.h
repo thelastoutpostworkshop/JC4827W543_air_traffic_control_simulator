@@ -23,5 +23,6 @@ void arrangeLabels(const LabelTarget* targets,int size,Box* labels,LabelTrack* t
 
 // Both arrays have FlightCount entries. Use the same boxes for drawing and taps.
 void placeLabels(const Flight* flights, Box* labels, const Point* path=nullptr, int count=0,
-                 const Point* hazard=nullptr,LabelTrack* tracks=nullptr,uint32_t ms=0);
+                 const Point* hazard=nullptr,LabelTrack* tracks=nullptr,uint32_t ms=0,
+                 bool priorityFinal=false);
 } // namespace atc

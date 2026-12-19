@@ -181,7 +181,7 @@ void arrangeLabels(const LabelTarget* targets,int size,Box* labels,LabelTrack* t
 }
 
 void placeLabels(const Flight* flights,Box* labels,const Point* path,int count,
-                 const Point* hazard,LabelTrack* tracks,uint32_t ms) {
+                 const Point* hazard,LabelTrack* tracks,uint32_t ms,bool priorityFinal) {
     LabelTarget targets[FlightCount];
     int n=0;
     auto add=[&](int id,int dx,int dy) {
@@ -190,7 +190,10 @@ void placeLabels(const Flight* flights,Box* labels,const Point* path,int count,
     };
     add(Departure,30,16);
     add(Arrival,-20,-64);
-    if (flights[Overflight].pos.x+30+W>Width-margin) add(Overflight,-115,-20);
+    // The emergency final crosses BAY. Start its tag above the runway so it
+    // doesn't get trapped between the waypoint and the departure strip.
+    if (priorityFinal) add(Overflight,100,-132);
+    else if (flights[Overflight].pos.x+30+W>Width-margin) add(Overflight,-115,-20);
     else add(Overflight,30,-43);
     arrangeLabels(targets,n,labels,tracks,ms,hazard,path,count);
 }

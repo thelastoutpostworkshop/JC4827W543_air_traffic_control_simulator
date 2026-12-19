@@ -27,10 +27,40 @@ static bool isRequest(Call kind) {
     return kind==Call::Inbound || kind==Call::Rejoin || kind==Call::Ready || kind==Call::Contact;
 }
 
-void Radio::insert(Message m,int i) {
+static int priority(Call kind) {
+    if (kind==Call::Mayday) return 3;
+    if (kind==Call::PriorityLand) return 2;
+    if (kind==Call::LowFuel) return 1;
+    return 0;
+}
+
+void Radio::enqueue(Message m,bool interrupted) {
+    const int rank=priority(m.kind);
+    if (pending_==Capacity) {
+        // Drop the oldest message in the least urgent group.
+        const int lowest=priority(queue_[pending_-1].kind);
+        if (rank<lowest) return;
+        int drop=0;
+        while (priority(queue_[drop].kind)>lowest) ++drop;
+        remove(drop);
+    }
+    int i=0;
+    while (i<pending_ && priority(queue_[i].kind)>rank) ++i;
+    if (!interrupted)
+        while (i<pending_ && priority(queue_[i].kind)==rank) ++i;
     for (int j=pending_;j>i;--j) queue_[j]=queue_[j-1];
     queue_[i]=m;
     ++pending_;
+}
+
+void Radio::deferCurrent() {
+    if (warning_ || !speaking_ || part_==Part::Close || part_==Part::Tail) return;
+    // Restart interrupted speech from the beginning, unless the pilot
+    // already has a newer setting or a response to the request.
+    for (int i=0;i<pending_;++i)
+        if (queue_[i].who==current_.who && (isRequest(current_.kind) ||
+            queue_[i].kind==current_.kind)) return;
+    enqueue(current_,true);
 }
 
 void Radio::remove(int i) {
@@ -48,15 +78,19 @@ void Radio::say(const char* code,Call kind,int value) {
         start(m);
         return;
     }
-    // Never splice a setting into a transmission in progress. Pending
-    // readbacks of that setting can be replaced by the latest one.
+    // A distress call supersedes this pilot's routine transmissions.
     for (int i=pending_-1;i>=0;--i) {
         const auto& old=queue_[i];
         if (old.who!=m.who) continue;
-        if (isRequest(old.kind) || old.kind==kind) remove(i);
+        if (isRequest(old.kind) || old.kind==kind ||
+            (kind==Call::Mayday && !priority(old.kind))) remove(i);
     }
-    if (pending_==Capacity) remove(queue_[0].kind==Call::LowFuel?1:0);
-    insert(m,kind==Call::LowFuel?0:pending_);
+    if (kind==Call::Mayday && !warning_ && current_.kind!=Call::Mayday) {
+        if (current_.who!=m.who) deferCurrent();
+        start(m);
+        return;
+    }
+    enqueue(m);
 }
 
 void Radio::alert(Alert type,bool newEncounter) {
@@ -67,18 +101,8 @@ void Radio::alert(Alert type,bool newEncounter) {
         if (warning_) finish();
         return;
     }
-    // Tower warnings never wait in the queue. Restart an interrupted call
-    // from its beginning unless a newer call already superseded it.
-    if (!warning_ && speaking_ && part_!=Part::Close && part_!=Part::Tail) {
-        bool superseded=false;
-        for (int i=0;i<pending_;++i)
-            if (queue_[i].who==current_.who && (isRequest(current_.kind) ||
-                queue_[i].kind==current_.kind)) superseded=true;
-        if (!superseded) {
-            if (pending_==Capacity) remove(queue_[0].kind==Call::LowFuel?1:0);
-            insert(current_,pending_ && queue_[0].kind==Call::LowFuel?1:0);
-        }
-    }
+    // A tower warning always takes the channel, including during a Mayday.
+    deferCurrent();
     speaking_=warning_=true;
     index_=count_=0;
     position_=0;
@@ -122,7 +146,8 @@ void Radio::start(Message m) {
         append(clip);
         snprintf(caption_,sizeof(caption_),"%s",text);
     };
-    const bool request=isRequest(m.kind) || m.kind==Call::LowFuel;
+    if (m.kind==Call::Mayday) append(Clip::Mayday);
+    const bool request=isRequest(m.kind) || m.kind==Call::LowFuel || m.kind==Call::Mayday;
     if (request) append(m.who);
     switch (m.kind) {
         case Call::Inbound: fixed(Clip::Inbound,"Request landing"); break;
@@ -136,6 +161,8 @@ void Radio::start(Message m) {
         case Call::Airborne:fixed(Clip::Airborne,"Airborne"); break;
         case Call::LowFuel: fixed(Clip::LowFuel,"LOW FUEL"); break;
         case Call::Contact: fixed(Clip::Contact,"Crossing"); break;
+        case Call::Mayday:  fixed(Clip::PriorityRequest,"MAYDAY"); break;
+        case Call::PriorityLand: fixed(Clip::PriorityLand,"Cleared to land"); break;
         case Call::Heading:
         case Call::Speed: {
             const bool heading=m.kind==Call::Heading;

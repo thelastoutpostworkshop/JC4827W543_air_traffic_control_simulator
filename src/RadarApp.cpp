@@ -17,7 +17,7 @@ Color* allocateFrame() {
 void RadarApp::begin() {
     const uint32_t waiting=millis();
     while (!Serial && millis()-waiting<900) delay(10);
-    Serial.println("\n[atc] Port Alder / Loop 7B / atc-jc4827w543");
+    Serial.println("\n[atc] Port Alder / Loop 7C / atc-jc4827w543");
     if (!board::begin(ui_.com)) return;
 #if ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
     // A closed serial capture must never stall the display on USB backpressure.
@@ -35,7 +35,7 @@ void RadarApp::begin() {
     nextFrameUs_=micros()+FrameUs;
     ready_=true;
     board::acknowledge(); // One ready chime lets us check sound without a touch.
-    Serial.println("[atc] Tower online. Drills > Divert. Route ACA452 via BAY and rejoin 07.");
+    Serial.println("[atc] Tower online. Drills > Mayday. Hold WJA217, clear AFR831 and divert ACA452.");
 }
 
 void RadarApp::refresh(bool controls, bool hintOnly) {
@@ -110,12 +110,15 @@ void RadarApp::logStats(uint32_t now) {
             if (ui_.diverting()) {
                 const auto& drill=ui_.diversion;
                 const auto& risk=drill.risk;
+                if (ui_.mayday())
+                    Serial.printf("[mayday] priority=%d AFR831=%s inspection=%d\n",int(ui_.traffic.priorityCleared),
+                        ui_.traffic.flights[Overflight].phase(),int(ui_.traffic.inspecting()));
                 Serial.printf("[divert] %s bay=%d risk=%s eta=%ds\n",drill.title(),
                     int(drill.captured),!risk.active()?"clear":risk.kind==Outcome::Storm?"storm":"terrain",risk.seconds);
             }
             const int busy=ui_.traffic.occupant();
             Serial.printf("[rwy] 07 %s | %s %s %ds | %s %s %ds\n",
-                busy<0?"OPEN":ui_.traffic.flights[busy].callsign,
+                ui_.traffic.inspecting()?"CLOSED":busy<0?"OPEN":ui_.traffic.flights[busy].callsign,
                 a.callsign,a.phase(),a.secondsLeft(),d.callsign,d.phase(),d.secondsLeft());
         }
     }
@@ -180,7 +183,7 @@ void RadarApp::update() {
             if (action==Action::Drill) {
                 closePair_=false;
                 Serial.printf("[drill] %s muted=%d\n",ui_.inShift()?"Shift":ui_.traffic.rush?"Runway":
-                    ui_.drill==Drill::Crossing?"Crossing":ui_.diverting()?"Divert":"Practice",int(ui_.com.muted));
+                    ui_.drill==Drill::Crossing?"Crossing":ui_.mayday()?"Mayday":ui_.diverting()?"Divert":"Practice",int(ui_.com.muted));
             }
             if (action==Action::ShiftOrder) {
                 const char* name=ui_.lastOrder==Order::Takeoff?"Take off":ui_.lastOrder==Order::Queue?"Queue":

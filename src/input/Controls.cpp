@@ -17,6 +17,7 @@ void Controls::reset(bool closePair) {
     selected=-1;
     drill=Drill::Practice;
     diversion={};
+    bayAssigned=false;
     com.clear();
     for (auto& t:tracks) t={};
     traffic.reset(closePair);
@@ -39,6 +40,11 @@ void Controls::startDrill(Drill mode) {
         traffic.startDiversion();
         selected=Arrival;
     }
+    if (mode==Drill::Mayday) {
+        traffic.startMayday();
+        selected=Overflight;
+        com.say(traffic.flights[Overflight].callsign,Call::Mayday);
+    }
     if (mode==Drill::Runway) {
         traffic.startRush();
         selected=Departure;
@@ -54,9 +60,11 @@ void Controls::scan(bool force) {
         if (diverting() && !diversion.finished()) {
             const auto previous=diversion.risk;
             const auto reason=diversion.blocked;
+            const bool hold=diversion.holdSafe;
             diversion.scan(traffic);
             if (previous.kind!=diversion.risk.kind || previous.id!=diversion.risk.id ||
-                previous.seconds!=diversion.risk.seconds || reason!=diversion.blocked)
+                previous.seconds!=diversion.risk.seconds || reason!=diversion.blocked ||
+                hold!=diversion.holdSafe)
                 runwayChanged=true;
         }
         encounter=predictSeparation(traffic);
@@ -65,7 +73,8 @@ void Controls::scan(bool force) {
     }
     Encounter air=encounter;
     if (air.etaMs) air.etaMs-=age;
-    const Conflict next=predictConflict(traffic,air,traffic.rush || selected==Departure);
+    const bool propose=traffic.rush || (selected==Departure && (!mayday() || traffic.ms>=ReopenMs));
+    const Conflict next=predictConflict(traffic,air,propose);
     const bool changed=next.kind!=conflict.kind || next.first!=conflict.first ||
                        next.second!=conflict.second;
     if (changed || next.seconds()!=conflict.seconds()) runwayChanged=true;
@@ -86,11 +95,11 @@ void Controls::layout() {
     const bool preview=dragging || edit==Field::Heading;
     if (diverting()) {
         diversion.preview=preview && showPath?
-            Diversion::project(traffic.flights[selected],selected,routeHeading(),traffic.ms):Threat{};
+            Diversion::project(traffic.flights[selected],selected,routeHeading(),traffic.ms,mayday()):Threat{};
     }
     const Point* marker=conflict.active()?&conflict.point:nullptr;
     if (!marker && diverting() && !diversion.captured) marker=&Bay;
-    placeLabels(traffic.flights,labels,path,showPath && dragging?PathSize:0,marker,tracks,elapsed());
+    placeLabels(traffic.flights,labels,path,showPath && dragging?PathSize:0,marker,tracks,elapsed(),mayday());
 }
 
 void Controls::cancel() {
@@ -151,18 +160,22 @@ bool Controls::advance(uint32_t deltaMs) {
     auto crossed=[&](uint32_t at) {
         return before<at && traffic.ms>=at && traffic.ms-at<1000;
     };
-    if (crossed(700) && a.stage==Stage::Approach) com.say(a.callsign,Call::Inbound);
-    if (crossed(7300) && d.stage==Stage::Ready) com.say(d.callsign,Call::Ready);
-    if (!traffic.rush && crossed(15500)) com.say(other.callsign,Call::Contact);
+    if (!mayday()) {
+        if (crossed(700) && a.stage==Stage::Approach) com.say(a.callsign,Call::Inbound);
+        if (crossed(7300) && d.stage==Stage::Ready) com.say(d.callsign,Call::Ready);
+        if (!traffic.rush && crossed(15500)) com.say(other.callsign,Call::Contact);
+    }
     if (!otherFuel && other.lowFuel) com.say(other.callsign,Call::LowFuel);
-    if (beforeOther!=other.stage && other.stage==Stage::Landed) com.say(other.callsign,Call::Vacated);
+    if (beforeOther!=other.stage && other.stage==Stage::Landed && !mayday())
+        com.say(other.callsign,Call::Vacated);
     if (!fuel && a.lowFuel) com.say(a.callsign,Call::LowFuel);
     if (beforeA==Stage::Holding && a.stage==Stage::Approach && !a.lowFuel)
         com.say(a.callsign,Call::Rejoin);
     if (beforeA!=a.stage && a.stage==Stage::Landed) com.say(a.callsign,Call::Vacated);
     if (beforeD==Stage::Waiting && d.stage==Stage::Ready) com.say(d.callsign,Call::Ready);
     if (beforeD==Stage::Takeoff && d.stage==Stage::Departed) com.say(d.callsign,Call::Airborne);
-    runwayChanged=captured || beforeOther!=other.stage || otherSec!=other.secondsLeft() ||
+    runwayChanged=captured || (mayday() && before/1000!=traffic.ms/1000) ||
+        beforeOther!=other.stage || otherSec!=other.secondsLeft() ||
         spacing!=traffic.needsSpacing() || otherFuel!=other.lowFuel ||
         beforeA!=a.stage || beforeD!=d.stage || fuel!=a.lowFuel || aSec!=a.secondsLeft() ||
         dSec!=d.secondsLeft() || slot!=(a.stage==Stage::Final && a.remainingMs>=RunwayMs);
@@ -204,6 +217,8 @@ Action Controls::issue() {
         edit==Field::Altitude ? draft : f.targetAltitude,
         edit==Field::Speed ? draft : f.targetSpeed);
     if (accepted) {
+        if (mayday() && selected==Arrival)
+            bayAssigned=f.targetHeading==Diversion::bayHeading(f.pos);
         scan(true);
         if (edit==Field::Altitude) com.say(f.callsign,Call::Altitude,f.targetAltitude);
         else if (edit==Field::Speed) com.say(f.callsign,Call::Speed,f.targetSpeed);
@@ -239,12 +254,17 @@ Action Controls::runway(int x,int y) {
     else if ((stage==Stage::Landed || stage==Stage::Departed) && NextButton.contains(x,y))
         request=Clearance::Next;
     else return Action::None;
+    return clearRunway(request);
+}
+
+Action Controls::clearRunway(Clearance request) {
     if (!traffic.clear(selected,request)) return Action::None;
     scan(true);
     const char* code=traffic.flights[selected].callsign;
     switch (request) {
         case Clearance::Hold:    com.say(code,Call::Hold); break;
-        case Clearance::Land:    com.say(code,Call::Land); break;
+        case Clearance::Land:    com.say(code,mayday() && selected==Overflight?
+                                         Call::PriorityLand:Call::Land); break;
         case Clearance::Wait:    com.say(code,Call::Wait); break;
         case Clearance::Takeoff: com.say(code,Call::Takeoff); break;
         case Clearance::Next:    com.say(code,selected==Arrival?Call::Inbound:Call::Ready); break;
@@ -252,6 +272,41 @@ Action Controls::runway(int x,int y) {
     lastClearance=request;
     runwayChanged=true;
     return Action::Cleared;
+}
+
+// The emergency strip keeps each flight in the same slot throughout.
+// The renderer and touch handler use the same authorization checks.
+Dispatch Controls::dispatch(int id) const {
+    if (!mayday() || diversion.finished()) return Dispatch::None;
+    if (id==Departure) {
+        if (!traffic.blocked(id,Clearance::Wait)) return Dispatch::HoldShort;
+        if (!traffic.blocked(id,Clearance::Takeoff)) return Dispatch::Launch;
+    } else if (id==Overflight) {
+        if (!traffic.blocked(id,Clearance::Land)) return Dispatch::Priority;
+    } else if (id==Arrival && traffic.flights[id].stage==Stage::Approach) {
+        if (!diversion.captured && !bayAssigned && !traffic.flights[id].returning) return Dispatch::ToBay;
+        if (diversion.holdSafe) return Dispatch::HoldBay;
+        if (!diversion.blocked) return Dispatch::Rejoin;
+    }
+    return Dispatch::None;
+}
+
+Action Controls::maydayPress(int x) {
+    const int id=x<160?Departure:x<320?Overflight:Arrival;
+    const auto order=dispatch(id);
+    if (order==Dispatch::None) return Action::None;
+    select(id);
+    switch (order) {
+        case Dispatch::HoldShort: return clearRunway(Clearance::Wait);
+        case Dispatch::Priority: return clearRunway(Clearance::Land);
+        case Dispatch::ToBay: return runway(HoldButton.x,MapBottom);
+        case Dispatch::HoldBay:
+            return diversion.canHold(traffic)?clearRunway(Clearance::Hold):Action::Changed;
+        case Dispatch::Rejoin:
+            return diversion.checkFinal(traffic)?Action::Changed:clearRunway(Clearance::Land);
+        case Dispatch::Launch: return clearRunway(Clearance::Takeoff);
+        default: return Action::None;
+    }
 }
 
 Action Controls::adjust(int direction) {
@@ -332,6 +387,7 @@ Action Controls::press(int x,int y,uint32_t now) {
         else if (RunwayButton.contains(x,y)) startDrill(Drill::Runway);
         else if (PracticeButton.contains(x,y)) startDrill(Drill::Practice);
         else if (DivertButton.contains(x,y)) startDrill(Drill::Diversion);
+        else if (MaydayButton.contains(x,y)) startDrill(Drill::Mayday);
         else return Action::Changed;
         held=true;
         return Action::Drill;
@@ -348,7 +404,7 @@ Action Controls::press(int x,int y,uint32_t now) {
     if (inShift()) return shiftPress(x,y);
     if (diverting() && diversion.finished()) {
         if (!RetryButton.contains(x,y) && !ExitButton.contains(x,y)) return Action::None;
-        startDrill(RetryButton.contains(x,y)?Drill::Diversion:Drill::Practice);
+        startDrill(RetryButton.contains(x,y)?drill:Drill::Practice);
         held=true;
         return Action::Drill;
     }
@@ -371,6 +427,7 @@ Action Controls::press(int x,int y,uint32_t now) {
         return Action::None;
     }
     if (y>=MapBottom) {
+        if (mayday()) return maydayPress(x);
         if (showSpacing()) {
             if (SpaceButton.contains(x,y)) {
                 select(Arrival);

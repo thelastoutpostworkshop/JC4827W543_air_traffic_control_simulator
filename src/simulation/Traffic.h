@@ -9,6 +9,8 @@ constexpr int MinAltitude=500, MaxAltitude=9500;
 constexpr int MinSpeed=120, MaxSpeed=300;
 constexpr int RushHoldFt=3500;
 constexpr uint32_t WaitMs=10000, LowFuelMs=75000;
+constexpr uint32_t PriorityTouchdownMs=18000, PriorityDeadlineMs=16000;
+constexpr uint32_t InspectionMs=12000, ReopenMs=PriorityTouchdownMs+RunwayMs+InspectionMs;
 constexpr int Arrival=0, Departure=1, Overflight=2;
 
 enum class Stage { Approach, Ready, Overflight, Holding, Final, Landing, Landed,
@@ -66,12 +68,16 @@ class Traffic {
 public:
     Flight flights[FlightCount];
     uint32_t ms;
-    bool rush=false, diversion=false;
+    bool rush=false, diversion=false, mayday=false, priorityCleared=false;
     Traffic() { reset(); }
     void reset(bool closePair=false);
     void startCrossing();
     void startRush();
     void startDiversion();
+    void startMayday();
+    bool inspecting() const {
+        return priorityCleared && ms>=PriorityTouchdownMs+RunwayMs && ms<ReopenMs;
+    }
     bool needsSpacing() const { return flights[Arrival].spacing_; }
     uint32_t waitDurationMs() const;
     void advance(uint32_t elapsedDeltaMs);

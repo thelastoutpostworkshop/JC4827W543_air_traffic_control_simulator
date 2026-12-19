@@ -9,10 +9,11 @@ using namespace radio;
 
 // Tag the expected fragments with increasing levels. A complete flat block
 // identifies a fragment in the rendered audio, independently of its caption.
-void checkWords(const char* code,Call kind,int value,const Clip (&expected)[5]) {
-    uint8_t tags[5][240]; // 30 ms each
+template<size_t Count>
+void checkWords(const char* code,Call kind,int value,const Clip (&expected)[Count]) {
+    uint8_t tags[Count][240]; // 30 ms each
     std::fill_n(waves,ClipCount,Wave{});
-    for (int i=0;i<5;++i) {
+    for (size_t i=0;i<Count;++i) {
         std::fill_n(tags[i],240,uint8_t(140+15*i));
         waves[int(expected[i])]={tags[i],240,8000,8};
     }
@@ -31,7 +32,7 @@ void checkWords(const char* code,Call kind,int value,const Clip (&expected)[5]) 
         previous=level;
         ++words;
     }
-    assert(words==5 && !r.active());
+    assert(words==int(Count) && !r.active());
     loadEmbedded(); // Restore flash-backed samples before the tags expire.
 }
 
@@ -50,6 +51,53 @@ int finish(Radio& r) {
     assert(r.revision!=revision && peak<32767);
     assert(r.muted ? peak==0 : peak>0);
     return peak;
+}
+
+void testMayday() {
+    Radio r;
+    r.say("AFR831",Call::Contact);
+    r.say("AFR831",Call::Heading,90);
+    r.say("AFR831",Call::Mayday);
+    assert(!r.pending() && !std::strcmp(r.caption(),"MAYDAY"));
+    assert(!std::strcmp(r.callsign(),"AFR831"));
+    finish(r);
+    r.muted=true;
+    r.replay();
+    assert(!std::strcmp(r.caption(),"MAYDAY"));
+    finish(r);
+    assert(!r.active());
+
+    // The distress call interrupts another pilot. A tower alert can still
+    // take over, but the Mayday and priority readback must resume first.
+    r.muted=false;
+    r.say("WJA217",Call::Ready);
+    r.say("AFR831",Call::Mayday);
+    assert(r.pending()==1 && !std::strcmp(r.caption(),"MAYDAY"));
+    r.alert(Alert::Traffic);
+    r.say("AFR831",Call::PriorityLand);
+    r.say("ACA452",Call::LowFuel);
+    assert(r.pending()==4 && !std::strcmp(r.callsign(),"TOWER"));
+    finish(r);
+    assert(!std::strcmp(r.caption(),"MAYDAY"));
+    finish(r);
+    assert(!std::strcmp(r.callsign(),"AFR831") && !std::strcmp(r.caption(),"Cleared to land"));
+    finish(r);
+    assert(!std::strcmp(r.caption(),"LOW FUEL"));
+    finish(r);
+    assert(!std::strcmp(r.callsign(),"WJA217"));
+    finish(r);
+    assert(!r.active());
+
+    // Flood the queue during a warning, then cancel the warning.
+    r.alert(Alert::Runway);
+    r.say("AFR831",Call::Mayday);
+    r.say("AFR831",Call::PriorityLand);
+    for (int i=0;i<int(Clip::AFR831);++i) r.say(assets[i].name,Call::Heading,120);
+    assert(!std::strcmp(r.caption(),"RWY CONFLICT"));
+    r.alert(Alert::None);
+    assert(!std::strcmp(r.caption(),"MAYDAY"));
+    finish(r);
+    assert(!std::strcmp(r.caption(),"Cleared to land"));
 }
 
 void testAlerts() {
@@ -118,6 +166,9 @@ void testRadio() {
     const int valid=loadEmbedded();
     assert(valid==ClipCount);
     testAlerts();
+    testMayday();
+    checkWords("AFR831",Call::Mayday,0,{Clip::Mayday,Clip::AFR831,Clip::PriorityRequest});
+    checkWords("AFR831",Call::PriorityLand,0,{Clip::PriorityLand,Clip::AFR831});
     checkWords("ACA452",Call::Altitude,2500,
                {Clip::V0Altitude,Clip::V0D2,Clip::V0Thousand,Clip::V0Half,Clip::ACA452});
     checkWords("WJA217",Call::Speed,190,

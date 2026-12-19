@@ -49,6 +49,10 @@ for i in range(3):
 # Append tower calls after the three contiguous pilot digit sets.
 LINES["TrafficAlert"] = (3, "Traffic! Traffic!")
 LINES["RunwayAlert"] = (3, "Runway conflict!")
+# Split the distress call around AFR831's existing callsign.
+LINES["Mayday"] = (2, "Mayday!")
+LINES["PriorityRequest"] = (2, "Request priority landing.")
+LINES["PriorityLand"] = (2, "Cleared to land, zero seven.")
 
 
 def process(samples):
@@ -98,6 +102,8 @@ def main():
         for name, (i, text) in LINES.items():
             voice, lang = VOICES[i]
             speed = 1.23 if name.startswith("V") and name[1].isdigit() else 1.13
+            if name in ("Mayday", "PriorityRequest", "PriorityLand"):
+                speed = 1.32
             saved = CACHE / f"{voice}-{text}-{speed}.npy"
             if not saved.exists():
                 raw, rate = model.create(text, voice=voice, speed=speed, lang=lang, trim=False)

@@ -10,7 +10,7 @@ enum class Alert : uint8_t { None, Traffic, Runway };
 
 enum class Call : uint8_t {
     Inbound, Ready, Hold, Rejoin, Land, Vacated, Wait, Takeoff, Airborne,
-    LowFuel, Contact, Heading, Altitude, Speed
+    LowFuel, Contact, Heading, Altitude, Speed, Mayday, PriorityLand
 };
 
 // Each entry snapshots the callsign and value at command time, never a Flight*.
@@ -46,7 +46,8 @@ private:
     Part part_=Part::Open;
     void start(Message m);
     void finish();
-    void insert(Message m,int i);
+    void enqueue(Message m,bool interrupted=false);
+    void deferCurrent();
     void remove(int i);
     void append(Clip c) { words_[count_++]=c; }
     int sample();

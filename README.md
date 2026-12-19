@@ -1,10 +1,25 @@
 # Port Alder
 
-Control arrivals and departures at a fictional coastal airport on the 480 × 272 **JC4827W543**. Tap **Drills → Play shift** for a three-minute challenge, try a conflict drill or stay in practice to learn the controls.
+Control arrivals and departures at a fictional coastal airport on the 480 × 272 **JC4827W543**. Try [Mayday](#handle-a-mayday), tap **Drills → Play shift** for a three-minute challenge or stay in practice to learn the controls.
 
 ![WJA217 accelerating on runway 07 while ACA452 holds to the west](docs/radar.png)
 
 *Desktop rendering from the firmware's RGB565 drawing code. The amber lights and countdown identify an occupied runway.*
+
+## Handle a Mayday
+
+Tap **Drills → Mayday**. AFR831 declares an emergency on final while ACA452 flies toward a storm. You have **16 seconds** to hold WJA217 short and clear AFR831 to land. Each flight has a dedicated button along the bottom. The speaker plays the distress call and readback, and captions remain visible on mute.
+
+| Emergency call | Runway inspection |
+| --- | --- |
+| ![AFR831 declares a Mayday while WJA217 waits for takeoff](docs/mayday.png) | ![Red edge lights, yellow crosses and an inspection vehicle on runway 07](docs/inspection.png) |
+
+1. Tap **To BAY** on the right as soon as the drill starts. ACA452 turns away from the storm while you handle the emergency. You can also drag ACA452 to choose a heading.
+2. Tap **Hold short** on the left to keep WJA217 off the runway, then **Land 07** in the middle to give AFR831 priority. Finish both before the countdown hits zero. AFR831 touches down at 0:18.
+3. At **0:34** AFR831 vacates and runway 07 closes for 12 seconds. A vehicle with flashing beacons checks the runway. Takeoffs and landings are blocked. You can leave ACA452 on its current route or tap **Hold 25s** when the full orbit is clear of weather and terrain.
+4. At **0:46** runway 07 reopens. Tap **Rejoin 07** on the right when available. If you ordered a hold, let it finish first. Rejoin before the 90-second timer expires. Once both arrivals park, **Emergency resolved** appears.
+
+For an extra challenge, launch WJA217 after reopening and manage ACA452 until the runway is free. **Retry** starts over after a missed clearance or an unsafe flight. **Replay** repeats a successful rescue.
 
 ## Read the weather radar
 
@@ -20,7 +35,7 @@ Tap **WX** at the top to open the legend and weather controls. If a warning repl
 | --- | --- |
 | ![Live radar over the bay](docs/weather.png) | ![The storm moves over runway 07 in the 30-second forecast](docs/forecast.png) |
 
-These two desktop renders show the same aircraft positions. Weather affects flight decisions in **Divert**. Practice, Crossing, Runway and the scored shift keep their original rules.
+These two desktop renders show the same aircraft positions. Weather affects flight decisions in **Divert** and **Mayday**. Practice, Crossing, Runway and the scored shift keep their original rules.
 
 ## Divert an arrival around a storm
 
@@ -106,13 +121,13 @@ Three synthetic voices cover arrivals, departures and overflights. Each pilot us
 3. Tap the **speaker** at the top left to open the radio controls. Choose one of five volume levels with **−** and **+**. **Mute** silences the voices and tones while retaining the level and captions. **Replay** queues the current or last call. **×** returns to the flight controls.
 4. Leave an arrival without a landing clearance for 75 seconds to trigger its low-fuel request. The amber symbol, callsign and **Low fuel** message stay visible even when muted. An existing hold finishes normally, but the pilot will decline a new hold. The warning clears at touchdown.
 
-Volume starts at 60% after a reboot. In the six-call queue, newer changes to the same setting for the same aircraft replace pending readbacks. A low-fuel message goes to the front of the queue. Urgent tower warnings use a fourth voice and interrupt routine calls immediately. A relevant interrupted call restarts after the warning. Replay recalls pilot messages and stays disabled during a tower warning.
+Volume starts at 60% after a reboot. In the six-call queue, newer changes to the same setting for the same aircraft replace pending readbacks. Mayday calls, priority landing readbacks and low-fuel calls take precedence over routine traffic, in that order. Urgent tower warnings use a fourth voice and interrupt calls immediately. A relevant interrupted call restarts after the warning. Replay recalls pilot messages and stays disabled during a tower warning.
 
 ![Radio controls and live callsign](docs/radio.png)
 
 ### Optional microSD voices
 
-The standard voices are embedded in flash. To use the higher-resolution version, unzip [PortAlder-HD.zip](extras/PortAlder-HD.zip) to the root of a microSD card so the first file is at `/PortAlder/ACA452.wav`. Insert the card with power off and restart. The loader reads the files into PSRAM at startup. Missing or invalid files use the built-in clips. An older card still works with the firmware supplying the two new tower warnings.
+All 70 standard clips are embedded in flash. To use the higher-resolution version, unzip [PortAlder-HD.zip](extras/PortAlder-HD.zip) to the root of a microSD card so the first file is at `/PortAlder/ACA452.wav`. Insert the card with power off and restart. The loader reads the files into PSRAM at startup. Older cards still work. The firmware supplies built-in clips for any missing or invalid files, including the new emergency calls.
 
 For custom recordings, preserve the filenames and the meaning of each fragment. Use mono PCM WAV, 8 or 16 bits, at 8, 12, 16 or 24 kHz. Each file may be up to 5 seconds and 256 KiB. The loader accepts up to 3 MiB total. The optional pack uses 24 kHz 16-bit samples. The embedded pack uses 8 kHz 8-bit samples.
 

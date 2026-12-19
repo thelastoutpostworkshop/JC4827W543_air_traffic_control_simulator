@@ -21,12 +21,22 @@ float distance2(Point a,Point b) {
     const float dx=a.x-b.x,dy=a.y-b.y;
     return dx*dx+dy*dy;
 }
+
+Outcome routeRisk(const Procedure& path,const Traffic& traffic) {
+    const uint32_t start=traffic.ms-traffic.ms%StepMs;
+    for (uint32_t dt=StepMs;dt<=path.durationMs;dt+=StepMs) {
+        const Pose p=path.sample(dt);
+        const auto risk=Diversion::hazard(p.pos,p.altitudeFt,start+dt,traffic.mayday);
+        if (risk!=Outcome::Flying) return risk;
+    }
+    return Outcome::Flying;
+}
 } // namespace
 
-Outcome Diversion::hazard(Point p,int altitude,uint32_t ms) {
+Outcome Diversion::hazard(Point p,int altitude,uint32_t ms,bool mayday) {
     if (altitude<=0) return Outcome::Flying;
     if (altitude<3000 && insideRidge(p)) return Outcome::Terrain;
-    if (Weather::stormAt(p,DiversionOffset+ms)) return Outcome::Storm;
+    if (Weather::stormAt(p,stormTime(ms,mayday))) return Outcome::Storm;
     return Outcome::Flying;
 }
 
@@ -36,10 +46,15 @@ int Diversion::bayHeading(Point p) {
 
 void Diversion::check(const Traffic& traffic) {
     const auto& a=traffic.flights[Arrival];
+    if (traffic.mayday && !traffic.priorityCleared && traffic.ms>=PriorityDeadlineMs) {
+        affected=Overflight;
+        result=Outcome::PriorityMissed;
+        return;
+    }
     for (int i=0;i<FlightCount;++i) {
         const Flight& f=traffic.flights[i];
         if (!f.airborne()) continue;
-        result=hazard(f.pos,f.altitudeFt,traffic.ms);
+        result=hazard(f.pos,f.altitudeFt,traffic.ms,traffic.mayday);
         if (finished()) {
             affected=i;
             return;
@@ -53,7 +68,7 @@ void Diversion::check(const Traffic& traffic) {
             }
         }
     }
-    if (a.stage==Stage::Approach) {
+    if (a.stage==Stage::Approach || a.stage==Stage::Holding) {
         if (distance2(a.pos,Bay)<=BayRadius*BayRadius) captured=true;
         if (traffic.ms>=JoinLimit) result=Outcome::Timeout;
     }
@@ -71,7 +86,7 @@ void Diversion::advance(Traffic& traffic,uint32_t delta) {
     }
 }
 
-Threat Diversion::project(const Flight& flight,int id,int heading,uint32_t ms) {
+Threat Diversion::project(const Flight& flight,int id,int heading,uint32_t ms,bool mayday) {
     if (!flight.airborne() && flight.stage!=Stage::Takeoff) return {};
     Flight future=flight;
     if (!future.returning) future.targetHeading=heading;
@@ -79,7 +94,7 @@ Threat Diversion::project(const Flight& flight,int id,int heading,uint32_t ms) {
     for (uint32_t dt=StepMs;dt<=20000;dt+=StepMs) {
         future.move(StepMs);
         if (future.stage==Stage::Landing) break;
-        const auto kind=hazard(future.pos,future.altitudeFt,ms-remainder+dt);
+        const auto kind=hazard(future.pos,future.altitudeFt,ms-remainder+dt,mayday);
         if (kind!=Outcome::Flying)
             return {kind,id,int((dt-remainder+999)/1000),future.pos};
     }
@@ -93,20 +108,27 @@ const char* Diversion::checkFinal(const Traffic& traffic) const {
     const Flight& a=traffic.flights[Arrival];
     Procedure approach;
     approach.approach(a.pos,a.angle,a.altitudeFt,a.speedKt);
-    for (uint32_t t=StepMs;t<approach.durationMs;t+=StepMs) {
-        const Pose p=approach.sample(t);
-        const Outcome risk=hazard(p.pos,p.altitudeFt,traffic.ms-traffic.ms%StepMs+t);
-        if (risk==Outcome::Storm) return "Storm";
-        if (risk==Outcome::Terrain) return "Terrain";
-    }
+    const Outcome risk=routeRisk(approach,traffic);
+    if (risk==Outcome::Storm) return "Storm";
+    if (risk==Outcome::Terrain) return "Terrain";
     return nullptr;
 }
 
+bool Diversion::canHold(const Traffic& traffic) const {
+    if (!traffic.mayday || !captured || traffic.ms>=ReopenMs ||
+        traffic.blocked(Arrival,Clearance::Hold)) return false;
+    const auto& a=traffic.flights[Arrival];
+    Procedure hold;
+    hold.hold(a.pos,a.angle,a.altitudeFt,a.speedKt);
+    return routeRisk(hold,traffic)==Outcome::Flying;
+}
+
 void Diversion::scan(const Traffic& traffic) {
+    holdSafe=canHold(traffic);
     risk={};
     for (int i=0;i<FlightCount;++i) {
         const auto& f=traffic.flights[i];
-        const Threat next=project(f,i,f.targetHeading,traffic.ms);
+        const Threat next=project(f,i,f.targetHeading,traffic.ms,traffic.mayday);
         if (next.active() && (!risk.active() || next.seconds<risk.seconds)) risk=next;
     }
     if (traffic.flights[Arrival].stage==Stage::Approach) blocked=checkFinal(traffic);
@@ -114,6 +136,7 @@ void Diversion::scan(const Traffic& traffic) {
 
 const char* Diversion::title() const {
     switch (result) {
+        case Outcome::PriorityMissed: return "Mayday missed";
         case Outcome::Storm: return "Storm entry";
         case Outcome::Terrain: return "Below ridge limit";
         case Outcome::Separation: return "Separation lost";

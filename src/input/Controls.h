@@ -8,10 +8,12 @@
 namespace atc {
 enum class Field { None, Heading, Altitude, Speed };
 enum class Action { None, Changed, Choose, Selected, Issued, Cleared, Drill, ShiftOrder };
-enum class Drill { Practice, Crossing, Runway, Shift, Diversion };
+enum class Drill { Practice, Crossing, Runway, Shift, Diversion, Mayday };
+enum class Dispatch { None, HoldShort, Priority, ToBay, HoldBay, Rejoin, Launch };
 
 constexpr int CloseX=426, ValuesX=126, ValueWidth=100;
 constexpr int DrillsX=377;
+constexpr Box MaydayButton{0,166,Width,54};
 constexpr Box ForecastButton{196,220,112,52}, WeatherButton{308,220,118,52};
 constexpr Box ShiftButton{0,220,96,52}, CrossingButton{96,220,88,52},
               RunwayButton{184,220,88,52}, PracticeButton{272,220,86,52},
@@ -36,8 +38,13 @@ struct Controls {
     bool weather=true, weatherPanel=false, weatherAhead=false;
     Drill drill=Drill::Practice;
     Diversion diversion;
-    bool diverting() const { return drill==Drill::Diversion; }
-    uint32_t weatherTime() const { return elapsed()+(diverting()?DiversionOffset:0); }
+    bool bayAssigned=false;
+    bool mayday() const { return drill==Drill::Mayday; }
+    bool diverting() const { return drill==Drill::Diversion || mayday(); }
+    uint32_t weatherTime(uint32_t ahead=0) const {
+        return diverting()?stormTime(elapsed()+ahead,mayday()):elapsed()+ahead;
+    }
+    Dispatch dispatch(int id) const;
     Shift shift;
     Pose poses[ShiftCount]{};
     Box shiftLabels[ShiftCount]{};
@@ -84,6 +91,8 @@ private:
     Action issue();
     Action runway(int x,int y);
     Action shiftPress(int x,int y);
+    Action maydayPress(int x);
+    Action clearRunway(Clearance request);
     Action adjust(int direction);
 };
 } // namespace atc

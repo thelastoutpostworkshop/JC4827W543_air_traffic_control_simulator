@@ -3,6 +3,8 @@
 #include "ShiftView.h"
 #include "ShiftReport.h"
 #include "DiversionMap.h"
+#include "EmergencyView.h"
+#include "RunwayResponse.h"
 #include <cstdio>
 #include <cmath>
 #include <cstring>
@@ -78,8 +80,8 @@ static void header(Canvas& g,const Controls& ui) {
     g.line(431,7,435,11,cyan,1.8f);
     g.line(435,11,439,7,cyan,1.8f);
     if (ui.diverting()) {
-        g.text(386,25,"Divert",Font::Small,soft);
-        if (a.stage==Stage::Approach && !ui.diversion.finished()) {
+        g.text(386,25,ui.mayday()?"Mayday":"Divert",Font::Small,soft);
+        if ((a.stage==Stage::Approach || a.stage==Stage::Holding) && !ui.diversion.finished()) {
             const uint32_t left=(JoinLimit-scene.ms+999)/1000;
             snprintf(line,sizeof(line),"%u:%02u",unsigned(left/60),unsigned(left%60));
             g.text(444,20,line,Font::Small,left<=15?amber:white);
@@ -115,6 +117,10 @@ static void header(Canvas& g,const Controls& ui) {
         return;
     }
 
+    if (ui.mayday()) {
+        maydayHeader(g,ui);
+        return;
+    }
     if (ui.diverting()) {
         const auto& d=ui.diversion;
         const Threat& risk=d.risk;
@@ -373,9 +379,10 @@ void bar(Canvas& g,const Controls& ui) {
         const bool success=d.result==Outcome::Parked;
         const Color tint=success?green:red;
         g.rect({0,MapBottom,Width,2},tint);
-        g.text(11,243,d.title(),Font::Title,tint);
+        g.text(11,243,ui.mayday() && success?"Emergency resolved":d.title(),Font::Title,tint);
         char detail[48];
-        if (success) snprintf(detail,sizeof(detail),"ACA452 parked in %us",unsigned(ui.elapsed()/1000));
+        if (success) snprintf(detail,sizeof(detail),ui.mayday()?"Both parked in %us":"ACA452 parked in %us",unsigned(ui.elapsed()/1000));
+        else if (d.result==Outcome::PriorityMissed) snprintf(detail,sizeof(detail),"Hold WJA217, then clear AFR831");
         else if (d.result==Outcome::Timeout) snprintf(detail,sizeof(detail),"Rejoin within 90 seconds");
         else if (d.result==Outcome::Separation) snprintf(detail,sizeof(detail),"Keep flights 1000 ft apart");
         else snprintf(detail,sizeof(detail),"%s   %s",ui.traffic.flights[d.affected].callsign,
@@ -406,6 +413,10 @@ void bar(Canvas& g,const Controls& ui) {
             centered(g,b,252,ui.traffic.flights[id].callsign,Font::Title,colors[id]);
         }
         closeIcon(g);
+        return;
+    }
+    if (ui.mayday() && !ui.dragging) {
+        maydayBar(g,ui);
         return;
     }
     if (ui.selected<0) {
@@ -519,7 +530,8 @@ void drawConflict(Canvas& g,const Controls& ui) {
 void aircraft(Canvas& g,const Controls& ui,int id,bool active) {
     const auto& f=ui.traffic.flights[id];
     const Point p=f.pos;
-    Color tint=active?cyan:colors[id];
+    const bool emergency=ui.mayday() && id==Overflight && f.stage!=Stage::Landed;
+    Color tint=emergency?red:active?cyan:colors[id];
     for (int k=0;k<f.trailCount;++k) {
         Point prev=f.trail[k];
         g.dot(prev.x,prev.y,1.9f-0.22f*k,tint);
@@ -540,15 +552,18 @@ void aircraft(Canvas& g,const Controls& ui,int id,bool active) {
     jet(g,p,f.angle,scale*1.18f,rgb(0x061522));
     jet(g,p,f.angle,scale,tint);
 
-    const Color border=ui.conflict.involves(id)?(ui.conflict.urgent()?red:amber):
+    const Color border=emergency?red:ui.conflict.involves(id)?(ui.conflict.urgent()?red:amber):
                        active?cyan:rgb(0x3b5971);
     g.roundRect(b,5,border);
     g.roundRect({b.x+1,b.y+1,b.w-2,b.h-2},4,active?rgb(0x0e3950):rgb(0x091c30));
     g.rect({b.x+1,b.y+4,3,b.h-8},f.lowFuel?amber:tint);
     g.text(b.x+9,b.y+14,f.callsign,Font::Bold,white);
-    if (f.lowFuel) warning(g,b.x+76,b.y+9);
+    if (emergency || f.lowFuel) warning(g,b.x+76,b.y+9,emergency?red:amber);
     char details[22];
-    if (f.lowFuel && ui.traffic.rush) snprintf(details,sizeof(details),"LOW FUEL");
+    if (emergency && !ui.traffic.priorityCleared) snprintf(details,sizeof(details),"MAYDAY");
+    else if (emergency) snprintf(details,sizeof(details),"%s %ds",
+                                f.stage==Stage::Final?"Final":"Rollout",f.secondsLeft());
+    else if (f.lowFuel && ui.traffic.rush) snprintf(details,sizeof(details),"LOW FUEL");
     else if (f.stage==Stage::Landed) snprintf(details,sizeof(details),"Parked");
     else if (!f.airborne()) snprintf(details,sizeof(details),"GND %dkt",f.speedKt);
     else snprintf(details,sizeof(details),"%d' %dkt",f.altitudeFt,f.speedKt);
@@ -588,7 +603,7 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
     }
     // Composite only the tile runs uncovered by moving aircraft or by
     // the current weather scan. Never write weather into the static map.
-    weather.update(ui.weatherTime()+(ui.weatherAhead?ForecastMs:0),ui.weather,previous);
+    weather.update(ui.weatherTime(ui.weatherAhead?ForecastMs:0),ui.weather,previous);
     previous.visit([&](Box b) {
         for (int y=std::max(b.y,MapTop); y<std::min(b.y+b.h,MapBottom); ++y) {
             int at=y*Width+b.x;
@@ -602,7 +617,9 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
     g.clip(MapTop,MapBottom);
     const int selected=ui.selected;
     const int occupied=ui.inShift()?ui.shift.occupant():ui.traffic.occupant();
-    if (ui.inShift() || occupied>=0 || ui.traffic.flights[Arrival].stage==Stage::Final ||
+    if (ui.traffic.inspecting()) {
+        runwayResponse(g,ui.elapsed()-PriorityTouchdownMs-RunwayMs);
+    } else if (ui.inShift() || occupied>=0 || ui.traffic.flights[Arrival].stage==Stage::Final ||
         ui.traffic.flights[Overflight].stage==Stage::Final) {
         Color edgeLights=occupied>=0?amber:cyan;
         const auto& hazard=ui.inShift()?ui.shift.warning:ui.conflict;
@@ -635,6 +652,7 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
             if (i!=selected) aircraft(g,ui,i,false);
         if (selected>=0) aircraft(g,ui,selected,true);
     }
+    if (ui.drillPanel) maydayMenu(g);
     for (int i=0;i<Damage::bands;++i) changed.bits[i]|=previous.bits[i];
     Canvas chrome(frame);
     const bool radioChanged=radioRevision!=ui.com.revision;
@@ -650,7 +668,7 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
         changed.mark(0,MapBottom,hint?ValuesX:Width,Height);
     }
     // A single tile row keeps progress smooth between countdown updates.
-    if (!ui.inShift() && !ui.diversion.finished() && !ui.radioPanel && !ui.drillPanel && !ui.weatherPanel && !ui.showSpacing() &&
+    if (!ui.inShift() && !ui.mayday() && !ui.diversion.finished() && !ui.radioPanel && !ui.drillPanel && !ui.weatherPanel && !ui.showSpacing() &&
         selected>=0 && ui.traffic.flights[selected].remainingMs) {
         const auto& f=ui.traffic.flights[selected];
         const Color tint=ui.traffic.occupant()==selected?amber:cyan;

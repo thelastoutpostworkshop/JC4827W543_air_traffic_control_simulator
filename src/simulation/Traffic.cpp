@@ -99,7 +99,7 @@ void Traffic::spawn(int id,bool closePair) {
 }
 
 void Traffic::reset(bool closePair) {
-    rush=diversion=false;
+    rush=diversion=mayday=priorityCleared=false;
     ms=remainderMs_=0;
     head_[Arrival]=head_[Departure]=0;
     for (int i=0;i<FlightCount;++i) spawn(i,closePair);
@@ -118,6 +118,20 @@ void Traffic::startDiversion() {
     flights[Arrival].rates_={3,5,2}; // 30 deg/s, 200 ft/s, 20 kt/s
     flights[Overflight].setVector({411,92},270,3500,230);
     flights[Overflight].rates_={2,3,1}; // 20 deg/s, 120 ft/s, 10 kt/s
+}
+
+void Traffic::startMayday() {
+    startDiversion();
+    diversion=false;
+    mayday=true;
+    Flight& f=flights[Overflight];
+    f.setVector({188,145},66,1000,150);
+    f.pos.x-=115*f.direction_.x;
+    f.pos.y-=115*f.direction_.y;
+    f.secondStand_=true;
+    f.path_.approach(f.pos,f.angle,f.altitudeFt,f.speedKt);
+    f.path_.durationMs=PriorityTouchdownMs;
+    f.follow(Stage::Final);
 }
 
 void Flight::rushFinal(bool second) {
@@ -147,7 +161,7 @@ void Traffic::startRush() {
 }
 
 const char* Traffic::nextCallsign(int id) const {
-    if (rush || diversion || (id!=Arrival && id!=Departure)) return nullptr;
+    if (rush || diversion || mayday || (id!=Arrival && id!=Departure)) return nullptr;
     return requests[id][(head_[id]+1)%QueueSize];
 }
 
@@ -161,6 +175,19 @@ int Traffic::occupant() const {
 const char* Traffic::blocked(int id,Clearance c) const {
     if (id<0 || id>=FlightCount) return "No flight";
     const Stage stage=flights[id].stage;
+    if (mayday) {
+        if (id==Overflight && c==Clearance::Land) {
+            if (priorityCleared) return "Cleared";
+            if (ms>=PriorityDeadlineMs) return "Too late";
+            return flights[Departure].stage==Stage::Waiting ? nullptr : "Wait first";
+        }
+        if (ms<ReopenMs && ((id==Arrival && c==Clearance::Land) ||
+                            (id==Departure && c==Clearance::Takeoff))) {
+            if (inspecting()) return "Inspection";
+            return occupant()>=0 ? "Runway busy" : "Mayday";
+        }
+        if (c==Clearance::Wait && ms>=ReopenMs) return "Reopened";
+    }
     switch (c) {
         case Clearance::Hold:
             if (id==Arrival && needsSpacing()) return nullptr;
@@ -185,7 +212,7 @@ const char* Traffic::blocked(int id,Clearance c) const {
             return nullptr;
         }
         case Clearance::Next:
-            if (rush || diversion) return "Exercise";
+            if (rush || diversion || mayday) return "Exercise";
             if (stage!=Stage::Landed && stage!=Stage::Departed) return "In progress";
             return nullptr;
     }
@@ -205,6 +232,7 @@ void Flight::extendHold() {
 
 uint32_t Traffic::waitDurationMs() const {
     const uint32_t tick=ms-remainderMs_;
+    if (mayday) return tick<ReopenMs ? ReopenMs-tick : 0;
     return rush && tick<ReleaseMs ? std::max(WaitMs,ReleaseMs-tick) : WaitMs;
 }
 
@@ -221,6 +249,11 @@ bool Traffic::clear(int id,Clearance c) {
             f.follow(Stage::Holding);
             break;
         case Clearance::Land:
+            // The emergency aircraft is committed. Never restart its final.
+            if (mayday && id==Overflight) {
+                priorityCleared=true;
+                break;
+            }
             f.path_.approach(f.pos,f.angle,f.altitudeFt,f.speedKt);
             f.follow(Stage::Final);
             break;
@@ -398,7 +431,7 @@ void Traffic::advance(uint32_t elapsedDeltaMs) {
                 priority.lowFuel=true;
             continue;
         }
-        if (diversion) continue;
+        if (diversion || mayday) continue;
         Flight& a=flights[Arrival];
         const uint32_t age=ms-remainderMs_-arrivalSpawnMs_;
         if ((a.stage==Stage::Approach || a.stage==Stage::Holding) && age>=LowFuelMs)

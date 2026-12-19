@@ -47,6 +47,8 @@ void testWeather();
 void testLabelMotion();
 void testPerformance();
 void testDiversion();
+void testPriority();
+void testMayday();
 
 Action tap(Controls& ui,int x,int y=246) {
     const uint32_t now=ui.traffic.ms;
@@ -305,6 +307,9 @@ void test(Screen screen) {
     testLabelMotion();
     testPerformance();
     testDiversion();
+    testPriority();
+    testMayday();
+    fprintf(stderr,"Passed Mayday priority, runway inspection, reopening and emergency replay.\n");
     fprintf(stderr,"Passed diversion entry, BAY vectors, terrain, storm timing, separation and replay.\n");
     testRush();
     testAlerts();
