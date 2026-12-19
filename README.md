@@ -6,6 +6,22 @@ Control arrivals and departures at a fictional coastal airport on the 480 × 272
 
 *Desktop rendering from the firmware's RGB565 drawing code. The amber lights and countdown identify an occupied runway.*
 
+## Read the weather radar
+
+The radar starts with **WX** on. Green shows light rain, yellow and orange show heavier rain, and red marks the strongest parts of a thunderstorm. Three simulated storm cells move west-northwest and change intensity. The motion follows the scenario clock, so a replay starts with the same weather. No internet connection or SD card is required.
+
+Tap **WX** at the top to open the legend and weather controls. If a warning replaces the badge, tap anywhere in the middle of the header between the speaker area and the menu.
+
+- **+30s WX** previews the weather 30 seconds ahead. An amber **+30** and **Forecast** label identify the preview. Aircraft, clearances and shift time continue live.
+- **Live WX** returns to current weather. Closing the panel with **×** or a tap on the map also ends the preview.
+- **Hide WX** and **Show WX** switch the overlay off and on. The setting carries through drills and replays until reboot.
+
+| Live at 0:20 | Weather forecast for 0:50 |
+| --- | --- |
+| ![Live radar over the bay](docs/weather.png) | ![The storm moves over runway 07 in the 30-second forecast](docs/forecast.png) |
+
+The same aircraft positions appear in these two desktop renders. In Loop 7A, weather is a visual aid. Flying through rain has no effect on aircraft motion, clearances or scoring. The original seven-flight strategy still works.
+
 ## Play a three-minute shift
 
 Tap **Drills → Play shift**. The clock starts immediately. WJA217 is selected at the runway entrance. Tap **Take off**, then **Land** for ACA452. Landing clearance authorizes touchdown at the time shown on the button. You can give it while the runway is still occupied.
@@ -129,7 +145,7 @@ Open this folder as a trusted local sketch in VS Code. In Arduino Maker Workshop
 
 With AI integration enabled, use the Maker Workshop MCP tools to compile the named profile. Discover the native USB serial port each time the board reconnects. Upload the current build with the same profile and port. An upload replaces the existing firmware. Serial diagnostics at **115200 baud** report frame rate, render and transfer time, heap, PSRAM, selection and commands. Follow `[clear]` for accepted runway commands and `[rwy]` for occupancy and countdowns. Compare the target values in `[command]` with the selected flight's current values in `[atc]`. Touch timing starts at detection and ends after transmitting the updated frame.
 
-Watch `[drill]` for exercise starts and `[conflict]` for drill warnings, escalation and resolution. During a scored game, `[shift]` shows orders, runway use, completed flights, delays, conflicts and score.
+Watch `[drill]` for exercise starts and `[conflict]` for drill warnings, escalation and resolution. During a scored game, `[shift]` shows orders, runway use, completed flights, delays, conflicts and score. The `[wx]` log records visibility and forecast changes. The `wx=` field in each frame-rate report identifies the active view.
 
 ## Preview and test on a computer
 
@@ -149,6 +165,8 @@ Use the mouse to tap, drag and hold. The preview shares the simulation, input lo
 The tests compare timed flight commands and a hold, takeoff and landing sequence at 15, 30 and 60 FPS. They also check runway availability at the exact 16-second limit and one tick later, queue advancement, closed holding paths, route prediction, touchscreen controls, label placement, partial redraw, WAV parsing, readback order, gain, mute, low fuel, the command queue and both audio cues.
 
 The conflict tests compare the airborne forecast against actual motion in 25 ms steps and exercise the muted controls, warning priority and both runway decisions. Shift tests replay all seven flights with direct and queued departures, compare full and partial redraws through both reports, and check one-tap replay, randomized clearances and an unattended shift.
+
+The weather tests compare the forecast to the future live radar with aircraft positions fixed. They also check label and warning visibility, changes to the weather controls, full and partial redraws, and visibility after replay.
 
 ## Regenerate the voice bank
 

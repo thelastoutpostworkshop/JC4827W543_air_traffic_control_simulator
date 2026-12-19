@@ -76,6 +76,7 @@ void Controls::cancel() {
     count=repeat=0;
     held=canDrag=dragging=vectors=false;
     radioPanel=speakerTap=drillPanel=drillsTap=false;
+    weatherPanel=weatherTap=weatherAhead=false;
 }
 
 bool Controls::advance(uint32_t deltaMs) {
@@ -83,7 +84,10 @@ bool Controls::advance(uint32_t deltaMs) {
         const uint32_t before=shift.revision;
         shift.advance(deltaMs,com);
         runwayChanged=before!=shift.revision;
-        if (shift.finished()) speakerTap=drillsTap=radioPanel=drillPanel=false;
+        if (shift.finished()) {
+            speakerTap=drillsTap=radioPanel=drillPanel=false;
+            weatherPanel=weatherTap=weatherAhead=false;
+        }
         return runwayChanged;
     }
     const Flight* f=selected>=0 ? &traffic.flights[selected] : nullptr;
@@ -254,7 +258,20 @@ Action Controls::press(int x,int y,uint32_t now) {
     if (y<MapTop) {
         speakerTap=x<135;
         drillsTap=x>=DrillsX;
+        weatherTap=!speakerTap && !drillsTap;
         return Action::None;
+    }
+    if (weatherPanel) {
+        if (WeatherButton.contains(x,y)) {
+            weather=!weather;
+            weatherAhead=false;
+        } else if (ForecastButton.contains(x,y) && weather) {
+            weatherAhead=!weatherAhead;
+        } else if (x>=CloseX || y<MapBottom) {
+            weatherPanel=weatherAhead=false;
+        } else return Action::None;
+        runwayChanged=true;
+        return Action::Changed;
     }
     if (drillPanel) {
         drillPanel=false;
@@ -353,6 +370,16 @@ Action Controls::sample(bool down,int x,int y,uint32_t now) {
     if (!down) {
         held=canDrag=false;
         repeat=0;
+        if (weatherTap) {
+            weatherTap=radioPanel=drillPanel=weatherAhead=false;
+            weatherPanel=!weatherPanel;
+            runwayChanged=true;
+            return Action::Changed;
+        }
+        if ((speakerTap || drillsTap) && weatherPanel) {
+            weatherPanel=weatherAhead=false;
+            runwayChanged=true;
+        }
         if (speakerTap) {
             speakerTap=false;
             drillPanel=false;
@@ -373,6 +400,7 @@ Action Controls::sample(bool down,int x,int y,uint32_t now) {
     }
     if (x>=135 || y>=MapTop) speakerTap=false;
     if (x<DrillsX || y>=MapTop) drillsTap=false;
+    if (x<135 || x>=DrillsX || y>=MapTop) weatherTap=false;
     if (repeat) {
         if (!(repeat<0 ? Less : More).contains(x,y)) repeat=0;
         else if (int32_t(now-repeatAt)>=0) {

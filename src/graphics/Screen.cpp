@@ -14,6 +14,15 @@ constexpr Color white=rgb(0xf1f8ff), soft=rgb(0xaec4d7), panel=rgb(0x091b2d);
 constexpr Color edge=rgb(0x28465e), cyan=rgb(0x40dcff), green=rgb(0x60e5b1);
 constexpr Color amber=rgb(0xffc070), red=rgb(0xff696d);
 constexpr Color colors[]={cyan,amber,rgb(0xb8aeff)};
+constexpr Color rain[]={rgb(0x37d272),rgb(0xffdb36),rgb(0xff5158)};
+
+void weatherBadge(Canvas& g,const Controls& ui) {
+    g.roundRect({141,2,48,25},6,ui.weatherPanel?rgb(0x13536a):rgb(0x12344a));
+    if (ui.weatherAhead) g.text(149,15,"+30",Font::Bold,amber);
+    else g.text(151,15,"WX",Font::Bold,ui.weather?white:soft);
+    for (int i=0;i<3;++i)
+        g.roundRect({149+11*i,19,10,3},1,ui.weather?rain[i]:edge);
+}
 
 void speaker(Canvas& g,int x,int y,bool muted,Color bg) {
     const Color tint=muted?amber:cyan;
@@ -53,6 +62,9 @@ static void header(Canvas& g,const Controls& ui) {
         g.text(34,20,"Port Alder",Font::Title,white);
     }
     for (int x : {135,DrillsX}) g.rect({x,7,1,16},edge);
+    // A conflict takes precedence over the badge. The centre of the
+    // header remains a touch target even during a warning.
+    if (!(ui.inShift()?ui.shift.warning:ui.conflict).active()) weatherBadge(g,ui);
     if (ui.inShift()) {
         shiftHeader(g,ui.shift);
         return;
@@ -102,9 +114,9 @@ static void header(Canvas& g,const Controls& ui) {
     const bool final=next.stage==Stage::Final;
     const Color state=busy?amber:final?cyan:green;
     g.rect({267,7,1,16},edge);
-    g.text(145,19,"RWY 07",Font::Bold,white);
-    g.dot(211,14,3.5f,state);
-    g.text(220,19,busy?"BUSY":final?"FINAL":"OPEN",Font::Small,state);
+    g.text(197,13,"RWY 07",Font::Bold,white);
+    g.dot(202,21,3,state);
+    g.text(211,25,busy?"BUSY":final?"FINAL":"OPEN",Font::Small,state);
     if (busy || final || a.stage==Stage::Holding) {
         const auto& f=busy?scene.flights[occupant]:next;
         g.text(274,19,f.callsign,Font::Bold,white);
@@ -152,6 +164,23 @@ void closeIcon(Canvas& g) {
     g.rect({CloseX,231,1,31},edge);
     g.line(447,240,460,253,white,2);
     g.line(460,240,447,253,white,2);
+}
+
+void weatherBar(Canvas& g,const Controls& ui) {
+    g.rect({0,MapBottom,Width,2},ui.weatherAhead?amber:cyan);
+    g.text(10,242,ui.weatherAhead?"Forecast   +30s":ui.weather?"Weather radar":"Radar hidden",
+           Font::Bold,ui.weatherAhead?amber:white);
+    constexpr const char* names[]={"Light","Heavy","Storm"};
+    for (int i=0;i<3;++i) {
+        const int x=11+60*i;
+        g.dot(x+4,256,4,rain[i]);
+        g.text(x+12,260,names[i],Font::Small,soft);
+    }
+    for (Box b:{ForecastButton,WeatherButton})
+        g.roundRect({b.x+3,b.y+5,b.w-6,42},7,b.x==ForecastButton.x && ui.weather?enabled:button);
+    centered(g,ForecastButton,251,ui.weatherAhead?"Live WX":"+30s WX",Font::Bold,ui.weather?white:soft);
+    centered(g,WeatherButton,251,ui.weather?"Hide WX":"Show WX",Font::Bold,white);
+    closeIcon(g);
 }
 
 void radioBar(Canvas& g,const Controls& ui) {
@@ -271,6 +300,10 @@ void runwayBar(Canvas& g,const Controls& ui) {
 void bar(Canvas& g,const Controls& ui) {
     g.rect({0,MapBottom,Width,Height-MapBottom},panel);
     g.rect({0,MapBottom,Width,1},edge);
+    if (ui.weatherPanel) {
+        weatherBar(g,ui);
+        return;
+    }
     if (ui.radioPanel) {
         radioBar(g,ui);
         return;
@@ -381,7 +414,10 @@ void route(Canvas& g,const Controls& ui) {
     const Color color=preview?green:cyan;
     for (int i=0;i<Controls::PathSize;++i) {
         Point p=ui.path[i];
-        if (i%4<2) g.line(start.x,start.y,p.x,p.y,color,preview?2.3f:1.8f);
+        if (i%4<2) {
+            if (ui.weather) g.line(start.x,start.y,p.x,p.y,panel,4);
+            g.line(start.x,start.y,p.x,p.y,color,preview?2.3f:1.8f);
+        }
         start=p;
     }
     g.circle(start.x,start.y,4,color,1.6f);
@@ -407,6 +443,7 @@ void drawConflict(Canvas& g,const Controls& ui) {
         const float dist=sqrtf(dx*dx+dy*dy);
         for (float d=15;d<dist-15;d+=10) {
             const float t=d/dist,u=(d+5)/dist;
+            if (ui.weather) g.line(p.x+t*dx,p.y+t*dy,p.x+u*dx,p.y+u*dy,panel,4);
             g.line(p.x+t*dx,p.y+t*dy,p.x+u*dx,p.y+u*dy,tint,1.8f);
         }
     }
@@ -487,11 +524,15 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
         drawHeader=drawBar=true;
         invalid=false;
     }
+    // Composite only the tile runs uncovered by moving aircraft or by
+    // the current weather scan. Never write weather into the static map.
+    weather.update(ui.elapsed()+(ui.weatherAhead?ForecastMs:0),ui.weather,previous);
     previous.visit([&](Box b) {
         for (int y=std::max(b.y,MapTop); y<std::min(b.y+b.h,MapBottom); ++y) {
             int at=y*Width+b.x;
             memcpy(frame+at,map+at,b.w*sizeof(Color));
         }
+        weather.compose(frame,b);
     });
     changed=previous;
     previous=Damage{};
@@ -530,10 +571,10 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
     }
     if (drawBar || ui.runwayChanged || (radioChanged && ui.radioPanel)) {
         bar(chrome,ui);
-        changed.mark(0,MapBottom,hintOnly && !ui.runwayChanged && !ui.radioPanel?ValuesX:Width,Height);
+        changed.mark(0,MapBottom,hintOnly && !ui.runwayChanged && !ui.radioPanel && !ui.weatherPanel?ValuesX:Width,Height);
     }
     // A single tile row keeps progress smooth between countdown updates.
-    if (!ui.inShift() && !ui.radioPanel && !ui.drillPanel && !ui.showSpacing() &&
+    if (!ui.inShift() && !ui.radioPanel && !ui.drillPanel && !ui.weatherPanel && !ui.showSpacing() &&
         selected>=0 && ui.traffic.flights[selected].remainingMs) {
         const auto& f=ui.traffic.flights[selected];
         const Color tint=ui.traffic.occupant()==selected?amber:cyan;

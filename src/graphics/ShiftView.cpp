@@ -90,11 +90,11 @@ void shiftHeader(Canvas& g,const Shift& s) {
         return;
     }
     const int busy=s.occupant();
-    g.text(143,13,busy>=0?"RWY 07   BUSY":"RWY 07   OPEN",Font::Bold,busy>=0?amber:green);
-    if (busy>=0) snprintf(line,sizeof(line),"%s  %ds",Schedule[busy].code,
+    g.text(196,13,"RWY 07",Font::Bold,busy>=0?amber:white);
+    if (busy>=0) snprintf(line,sizeof(line),"%s %ds",Schedule[busy].code,
                           seconds(s.flights[busy].entered+RunwayMs-s.ms));
-    else snprintf(line,sizeof(line),"16s per flight");
-    g.text(143,25,line,Font::Small,soft);
+    else snprintf(line,sizeof(line),"OPEN");
+    g.text(196,25,line,Font::Small,busy>=0?amber:green);
     g.rect({267,6,1,17},edge);
     snprintf(line,sizeof(line),"%d pts",s.score());
     g.text(279,13,line,Font::Bold,white);
@@ -113,7 +113,10 @@ void shiftMap(Canvas& g,const Controls& ui) {
             const uint32_t horizon=std::min<uint32_t>(16000,end-s.ms);
             for (uint32_t t=500;t<=horizon;t+=500) {
                 const Point p=s.pose(s.focus,t).pos;
-                if (t%2000<1000) g.line(start.x,start.y,p.x,p.y,cyan,1.8f);
+                if (t%2000<1000) {
+                    if (ui.weather) g.line(start.x,start.y,p.x,p.y,navy,4);
+                    g.line(start.x,start.y,p.x,p.y,cyan,1.8f);
+                }
                 start=p;
             }
             g.circle(start.x,start.y,3.5f,cyan,1.5f);
@@ -125,8 +128,10 @@ void shiftMap(Canvas& g,const Controls& ui) {
         for (int id:{c.first,c.second}) {
             const auto q=ui.poses[id].pos;
             const float dx=q.x-p.x,dy=q.y-p.y,len=sqrtf(dx*dx+dy*dy);
-            for (float d=14;d<len-14;d+=10)
+            for (float d=14;d<len-14;d+=10) {
+                if (ui.weather) g.line(p.x+d*dx/len,p.y+d*dy/len,p.x+(d+5)*dx/len,p.y+(d+5)*dy/len,navy,4);
                 g.line(p.x+d*dx/len,p.y+d*dy/len,p.x+(d+5)*dx/len,p.y+(d+5)*dy/len,tint,1.8f);
+            }
         }
         g.dot(p.x,p.y,11,navy);
         g.circle(p.x,p.y,11+1.4f*sinf(s.ms*0.006f),tint,2);

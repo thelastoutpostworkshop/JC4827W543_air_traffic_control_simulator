@@ -1,0 +1,153 @@
+#include "../src/graphics/Screen.h"
+#include "../src/graphics/ShiftReport.h"
+#include "../src/graphics/Weather.h"
+#include <algorithm>
+#include <cassert>
+#include <vector>
+
+using namespace atc;
+
+namespace {
+using Pixels=std::vector<Color>;
+constexpr int First=Width*MapTop, End=Width*MapBottom;
+
+// A fresh display has no cached precipitation, old symbols or damage history.
+Pixels snapshot(Controls ui) {
+    Pixels frame(Width*Height),map(Width*Height);
+    Screen screen{frame.data(),map.data()};
+    screen.begin();
+    screen.paint(ui);
+    return frame;
+}
+
+Pixels withoutWeather(Controls ui,const Pixels& wet) {
+    ui.weather=false;
+    const auto dry=snapshot(ui);
+    assert(!std::equal(wet.begin()+First,wet.begin()+End,dry.begin()+First));
+    auto unchanged=[&](Box b) {
+        // Check opaque interiors. Anti-aliased edges can pick up the map.
+        for (int y=b.y+5;y<b.y+b.h-5;++y) {
+            const int offset=y*Width+b.x;
+            assert(std::equal(wet.begin()+offset+5,wet.begin()+offset+b.w-5,
+                              dry.begin()+offset+5));
+        }
+    };
+    if (ui.inShift()) {
+        for (Box b:ui.shiftLabels) if (b.w) unchanged(b);
+    } else {
+        for (Box b:ui.labels) unchanged(b);
+    }
+    const Conflict& c=ui.inShift()?ui.shift.warning:ui.conflict;
+    if (c.active()) unchanged({int(c.point.x)-9,int(c.point.y)-9,19,19});
+    return dry;
+}
+} // namespace
+
+void testWeather() {
+    Controls ui;
+    Pixels frame(Width*Height),map(Width*Height),panel(Width*Height);
+    Screen screen{frame.data(),map.data()};
+    screen.begin();
+    uint32_t previous=0;
+    auto draw=[&](bool bar) {
+        screen.paint(ui,ui.elapsed()/1000!=previous/1000,bar);
+        previous=ui.elapsed();
+        screen.changed.visit([&](Box b) {
+            for (int y=b.y;y<b.y+b.h;++y) {
+                const int p=y*Width+b.x;
+                std::copy_n(frame.begin()+p,b.w,panel.begin()+p);
+            }
+        });
+        assert(panel==snapshot(ui));
+    };
+    auto tap=[&](int x,int y=246) {
+        for (bool down:{true,false}) {
+            const bool bar=ui.advance(0);
+            const Action a=ui.sample(down,x,y,ui.elapsed());
+            draw(bar || a!=Action::None);
+        }
+    };
+    assert(ui.weather && !ui.weatherPanel);
+    draw(true);
+    tap(230,14);
+    tap(245);
+    assert(ui.weatherAhead && ui.elapsed()==0);
+    // Freeze the aircraft and vary just the clock fed to the live layer.
+    // Forecast mode should produce the same map without advancing traffic.
+    Controls future=ui;
+    future.weatherAhead=false;
+    future.traffic.ms+=ForecastMs;
+    const auto forecast=snapshot(future);
+    assert(std::equal(panel.begin()+First,panel.begin()+End,forecast.begin()+First));
+    tap(454);
+    assert(!ui.weatherAhead && !ui.weatherPanel);
+
+    ui.startDrill(Drill::Crossing);
+    draw(true);
+    const auto initial=panel;
+    const auto clear=withoutWeather(ui,panel);
+    for (uint32_t at:{33u,199u,250u,501u,999u,1000u,1131u,5345u,11450u,12000u})
+        draw(ui.advance(at-ui.elapsed()));
+    assert(ui.conflict.urgent());
+    const auto later=withoutWeather(ui,panel);
+    // Ignore aircraft, route changes and the countdown. The weather itself
+    // must move even where the underlying map has stayed the same.
+    int moved=0;
+    for (int i=First;i<End;++i)
+        if (clear[i]==later[i] && initial[i]!=panel[i]) ++moved;
+    assert(moved>0);
+    Controls replay;
+    replay.startDrill(Drill::Crossing);
+    replay.advance(12000);
+    const auto jump=snapshot(replay);
+    assert(std::equal(panel.begin()+First,panel.begin()+End,jump.begin()+First));
+
+    tap(230,14);
+    assert(ui.weatherPanel && !ui.weatherAhead);
+    const auto live=panel;
+    tap(245);
+    assert(ui.weatherAhead && ui.elapsed()==12000);
+    assert(!std::equal(panel.begin()+First,panel.begin()+End,live.begin()+First));
+    tap(245);
+    assert(!ui.weatherAhead && panel==live);
+    tap(245);
+    tap(360);
+    assert(!ui.weather && !ui.weatherAhead && ui.weatherPanel && ui.conflict.urgent());
+    tap(454);
+    assert(!ui.weatherPanel);
+    assert(std::equal(panel.begin()+First,panel.begin()+End,later.begin()+First));
+
+    ui.startDrill(Drill::Runway);
+    draw(true);
+    assert(!ui.weather && ui.selected==Departure);
+    tap(230,14);
+    tap(360);
+    assert(ui.weather && ui.weatherPanel);
+    draw(ui.advance(2100));
+    assert(ui.conflict.urgent() && ui.traffic.occupant()==-1);
+    tap(245);
+    assert(ui.weatherAhead);
+    tap(230,14);
+    assert(!ui.weatherPanel && !ui.weatherAhead);
+    tap(360);
+    assert(ui.traffic.occupant()==Departure && ui.conflict.kind==Risk::Spacing);
+    withoutWeather(ui,panel);
+
+    ui.startDrill(Drill::Shift);
+    draw(true);
+    tap(310);
+    draw(ui.advance(5000));
+    tap(310);
+    draw(ui.advance(35000));
+    tap(310);
+    draw(ui.advance(12500));
+    assert(ui.shift.warning.urgent() && ui.shift.focus==3);
+    withoutWeather(ui,panel);
+    tap(230,14);
+    tap(360);
+    assert(!ui.weather && ui.shift.flights[3].state==State::Ready);
+    draw(ui.advance(ShiftMs));
+    assert(screen.reportVisible && !ui.weatherPanel);
+    tap(ReplayShift.x+ReplayShift.w/2,ReplayShift.y+ReplayShift.h/2);
+    assert(ui.inShift() && ui.shift.ms==0 && !ui.weather && !screen.reportVisible);
+}

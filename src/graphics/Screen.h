@@ -1,5 +1,6 @@
 #pragma once
 #include "../input/Controls.h"
+#include "Weather.h"
 
 namespace atc {
 // Reference a map and a composited screen owned by the host or ESP32.
@@ -10,6 +11,7 @@ struct Screen {
     bool invalid=true;
     bool reportVisible=false;
     uint32_t radioRevision=0;
+    Weather weather{};
     void begin();
     void paint(Controls& ui, bool header=true, bool controls=true, bool hintOnly=false);
     void testPattern(int target, uint32_t heap, uint32_t psram, bool closePair=false);

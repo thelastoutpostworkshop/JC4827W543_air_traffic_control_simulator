@@ -17,7 +17,7 @@ Color* allocateFrame() {
 void RadarApp::begin() {
     const uint32_t waiting=millis();
     while (!Serial && millis()-waiting<900) delay(10);
-    Serial.println("\n[atc] Port Alder / Loop 6 / atc-jc4827w543");
+    Serial.println("\n[atc] Port Alder / Loop 7A / atc-jc4827w543");
     if (!board::begin(ui_.com)) return;
 #if ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
     // A closed serial capture must never stall the display on USB backpressure.
@@ -35,7 +35,7 @@ void RadarApp::begin() {
     nextFrameUs_=micros()+FrameUs;
     ready_=true;
     board::acknowledge(); // One ready chime lets us check sound without a touch.
-    Serial.println("[atc] Tower online. Tap Drills > Play shift for three minutes on runway 07.");
+    Serial.println("[atc] Tower online. Tap WX for live weather or the 30-second forecast.");
 }
 
 void RadarApp::refresh(bool controls, bool hintOnly) {
@@ -93,10 +93,11 @@ void RadarApp::logStats(uint32_t now) {
         Serial.printf("[test] targets passed %d/5\n",target_);
     } else if (frames_) {
         const Flight* f=ui_.selected<0?nullptr:&ui_.traffic.flights[ui_.selected];
-        Serial.printf("[atc] time=%lu ms flight=%s hdg=%d alt=%d spd=%d fps=%.1f draw+send=%.1f ms max=%.1f ms heap=%lu psram=%lu\n",
+        Serial.printf("[atc] time=%lu ms flight=%s hdg=%d alt=%d spd=%d fps=%.1f draw+send=%.1f ms max=%.1f ms heap=%lu psram=%lu wx=%s\n",
             (unsigned long)drawnMs_,f?f->callsign:"none",f?f->heading():0,f?f->altitudeFt:0,f?f->speedKt:0,
             1000.0f*frames_/interval,0.001f*totalFrameUs_/frames_,0.001f*maxFrameUs_,
-            (unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram());
+            (unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram(),
+            !ui_.weather?"off":ui_.weatherAhead?"+30s":"live");
         if (ui_.inShift()) {
             const auto& s=ui_.shift;
             const int busy=s.occupant();
@@ -150,6 +151,7 @@ void RadarApp::update() {
             const Flight* selected=ui_.selected<0 ? nullptr : &ui_.traffic.flights[ui_.selected];
             const bool returning=selected && selected->returning;
             const Conflict before=ui_.conflict;
+            const bool weather=ui_.weather,ahead=ui_.weatherAhead;
             const bool barChanged=ui_.advance(now-lastMs_);
             lastMs_=now;
             Action action=ignoreContact_?Action::None:ui_.sample(down,x,y,now);
@@ -165,6 +167,10 @@ void RadarApp::update() {
                                     returning==selected->returning;
                 refresh(barChanged || action!=Action::None,hintOnly);
             }
+            if (weather!=ui_.weather || ahead!=ui_.weatherAhead)
+                Serial.printf("[wx] %s at %lu ms update=%lu us\n",
+                    !ui_.weather?"off":ui_.weatherAhead?"+30s":"live",
+                    (unsigned long)ui_.elapsed(),(unsigned long)(micros()-detected));
             if (action==Action::Drill) {
                 closePair_=false;
                 Serial.printf("[drill] %s muted=%d\n",ui_.inShift()?"Shift":ui_.traffic.rush?"Runway":

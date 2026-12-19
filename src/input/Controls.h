@@ -10,6 +10,7 @@ enum class Drill { Practice, Crossing, Runway, Shift };
 
 constexpr int CloseX=426, ValuesX=126, ValueWidth=100;
 constexpr int DrillsX=377;
+constexpr Box ForecastButton{196,220,112,52}, WeatherButton{308,220,118,52};
 constexpr Box ShiftButton{0,220,120,52}, CrossingButton{120,220,102,52},
               RunwayButton{222,220,102,52}, PracticeButton{324,220,102,52},
               SpaceButton{231,220,249,52};
@@ -29,6 +30,7 @@ struct Controls {
     Traffic traffic;
     radio::Radio com;
     bool radioPanel=false, drillPanel=false;
+    bool weather=true, weatherPanel=false, weatherAhead=false;
     Drill drill=Drill::Practice;
     Shift shift;
     Pose poses[ShiftCount]{};
@@ -63,7 +65,7 @@ struct Controls {
     Box choiceBox(int index) const;
 
 private:
-    bool held=false, canDrag=false, speakerTap=false, drillsTap=false;
+    bool held=false, canDrag=false, speakerTap=false, drillsTap=false, weatherTap=false;
     Encounter encounter;
     uint32_t projectedAt=0;
     void scan(bool force=false);

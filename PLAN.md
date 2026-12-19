@@ -2,7 +2,7 @@
 
 Build an original touchscreen game about managing arrivals and departures on a shared runway. Bring the pressure of a busy shift to life with a modern, full-colour air traffic display, responsive controls and pilots who talk back through the connected speaker.
 
-**Loop 6 is installed on the JC4827W543 and awaits a hands-on playtest.** Try the [three-minute shift](README.md#play-a-three-minute-shift) from **Drills → Play shift**. Loops 1–5 have passed their board checks.
+**Loop 7A is installed on the JC4827W543.** Tap [WX](README.md#read-the-weather-radar) for a 30-second preview of the moving storms. Charles rated the [three-minute shift](README.md#play-a-three-minute-shift) very good, so the schedule and scoring remain unchanged.
 
 ## Design direction
 
@@ -143,7 +143,8 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 
 - [x] Implement the three-minute scenario below and score completed flights, delays and conflicts.
 - [x] Show an end-of-shift summary with the most consequential decision and a one-tap replay.
-- [ ] Playtest the difficulty with Charles on the board. Check the pacing, warning clarity and report, then tune the timings if needed.
+- [x] Playtest the scored shift with Charles on the board and record his gameplay feedback.
+- [ ] Confirm the difficulty and warning clarity, check that the report explains a mistake and try Replay on the touchscreen. Measure frame rate during a scored shift.
 
 **Done when** the reference replay passes and a new player can understand a mistake and try another strategy.
 
@@ -159,10 +160,21 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 
 ### Loop 7 — Weather, emergencies and advanced graphics
 
-- [ ] Add moving weather, terrain restrictions, different aircraft performance and emergencies such as a priority landing.
-- [ ] Recheck label visibility and frame time with weather and active alerts on screen.
+- [x] **7A — Weather radar.** Add moving simulation-driven storms, an intensity legend, visibility control and a 30-second weather preview to practice, both drills and the scored shift. Keep the original flight timings and scoring.
+- [ ] **7B — Diversions.** Add weather avoidance, terrain restrictions and different aircraft performance. Let the player steer an arrival around a storm and rejoin the approach.
+- [ ] **7C — Emergencies.** Add Mayday calls, priority landings and temporary runway closures.
+- [x] Check label visibility with weather and active conflicts in the desktop renderer. Measure on-board frame rate with live weather and a low-fuel warning.
+- [ ] Confirm the WX controls, warning readability and frame rate during a conflict drill or scored shift on the physical board.
 
 **Done when** the player can divert a flight around weather while managing a priority arrival.
+
+#### Loop 7A results from 19 December 2026
+
+- [x] Three simulated storm cells drift west-northwest. A small grid of intensity samples changes with the scenario clock. The renderer updates storm regions in turn and draws aircraft, routes and alerts on top. The forecast shows only future weather and leaves aircraft running in real time.
+- [x] Desktop tests confirmed that the 30-second preview matches future weather, visibility persists through replay and controls do not issue unintended clearances. Partial frames matched complete redraws, including during conflict warnings. Reference shifts still scored 700 and the recovery still scored 550. AddressSanitizer and UndefinedBehaviorSanitizer passed.
+- [x] Arduino Maker Workshop built and uploaded `atc-jc4827w543` on COM8. The upload hash matched. The build used 1,033,744 bytes of flash (78% of the application partition) and 66,280 bytes of static RAM (20%).
+- [x] COM8 confirmed Loop 7A, GT911 touch and all 67 audio clips. During a 60-second capture in practice with weather on, all reporting windows measured 30.0 FPS. Average draw and transfer times ranged from 15.4 to 17.2 ms. The longest frame was 29.5 ms. Free heap stayed at 274,056 bytes and free PSRAM at 7,862,396 bytes.
+- [x] A second COM8 capture covered ACA452's low-fuel alert with WX live. The alert window averaged 30.0 FPS and 16.6 ms per draw and transfer, with a peak of 44.1 ms. Free heap and PSRAM stayed unchanged. Neither capture included a WX tap or a flight conflict.
 
 ### Loop 8 — Menus, progression and high scores
 

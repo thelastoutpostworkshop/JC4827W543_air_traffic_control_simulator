@@ -28,7 +28,8 @@ def build():
     subprocess.run([*launcher, compiler, "-std=c++17", "-O2", "-Wall", "-Wextra",
                     "tests/desktop.cpp", "tests/traffic.cpp", "tests/runway.cpp", "tests/wave.cpp", "tests/radio.cpp",
                     "tests/rush.cpp", "tests/separation.cpp", "tests/shift.cpp",
-                    "tests/shift_track.cpp", "tests/shift_labels.cpp", *sources, "-o", target], cwd=ROOT, check=True)
+                    "tests/shift_track.cpp", "tests/shift_labels.cpp", "tests/weather.cpp",
+                    *sources, "-o", target], cwd=ROOT, check=True)
     return launcher + [target]
 
 
@@ -45,7 +46,7 @@ def render(proc, ms, selected, tap=(-1, -1)):
 def interactive(proc, ms, selected):
     import tkinter as tk
     root = tk.Tk()
-    root.title("Port Alder | Loop 6")
+    root.title("Port Alder | Loop 7A")
     display = tk.Label(root, bd=0, highlightthickness=0)
     display.pack()
     start = time.monotonic()
