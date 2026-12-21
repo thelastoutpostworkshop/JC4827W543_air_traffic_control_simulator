@@ -7,3 +7,10 @@ profiles:
     libraries:
       - GFX Library for Arduino (1.7.0)
       - TAMC_GT911 (1.0.2)
+    port: COM8
+    port_config:
+      baudrate: "115200"
+      lineEnding: "\r\n"
+      bits: "8"
+      parity: none
+      stop_bits: one
