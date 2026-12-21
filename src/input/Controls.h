@@ -12,7 +12,7 @@
 namespace atc {
 enum class Field { None, Heading, Altitude, Speed };
 enum class Action { None, Changed, Choose, Selected, Issued, Cleared, Drill, ShiftOrder, Menu, Playback, Intro };
-enum class Page { Radar, Home, Career };
+enum class Page { Radar, Home, Career, About };
 enum class Drill { Practice, Crossing, Runway, Shift, Diversion, Mayday };
 enum class Leave { None, Home, Restart, Practice, Crossing, Runway, Divert, Mayday };
 enum class Dispatch { None, HoldShort, Priority, ToBay, HoldBay, Rejoin, Launch };
@@ -25,7 +25,8 @@ constexpr uint32_t IntroMs=cue::Intro::blocks*1000u*cue::frames/cue::sampleRate;
 constexpr uint32_t SkyPeriodMs=4800;
 constexpr Box PortTab{0,109,240,44}, LakeTab{240,109,240,44};
 constexpr Box DayButton{8,155,228,54}, NightButton{244,155,228,54};
-constexpr Box CareerHome{10,62,203,43}, LearnHome{8,216,95,48}, PracticeHome{109,216,104,48},
+constexpr Box CareerHome{10,62,136,43}, AboutHome{152,62,61,43}, AboutBack{379,6,93,42};
+constexpr Box LearnHome{8,216,95,48}, PracticeHome{109,216,104,48},
               RandomHome{219,216,120,48}, StartHome{345,216,127,48};
 constexpr Box PauseResume{14,208,452,51}, PauseHome{14,83,142,49}, PauseRestart{168,83,144,49},
               PausePractice{324,83,142,49}, PauseCrossing{14,143,106,52}, PauseRunway{129,143,106,52},

@@ -1,4 +1,5 @@
 #include "RadarApp.h"
+#include "Version.h"
 #include "hardware/Board.h"
 #include "hardware/Logbook.h"
 #include <Arduino.h>
@@ -22,7 +23,7 @@ Color* allocateFrame() {
 void RadarApp::begin() {
     const uint32_t waiting=millis();
     while (!Serial && millis()-waiting<900) delay(10);
-    Serial.println("\n[atc] Tower Control / 1.0.0-rc.1 / atc-jc4827w543");
+    Serial.println("\n[atc] Tower Control / " ATC_VERSION " / atc-jc4827w543");
     ui_.randomState=esp_random();
     ui_.soundOK=logbook::loadSound(ui_.com.volume,ui_.com.muted);
     Serial.printf("[sound] load=%s volume=%d muted=%d\n",ui_.soundOK?"ok":"failed",
@@ -230,7 +231,8 @@ void RadarApp::logStats(uint32_t now) {
         Serial.printf("[test] targets passed %d/5\n",target_);
     } else if (ui_.page!=Page::Radar) {
         Serial.printf("[menu] %s %s %s best=%d stars=%d shifts=%lu saved=%d heap=%lu psram=%lu draw+send=%.1f ms max=%.1f ms\n",
-            ui_.page==Page::Home?"Home":"Career",airportName(ui_.choice),shiftName(ui_.choice),
+            ui_.page==Page::Home?"Home":ui_.page==Page::About?"About":"Career",
+            airportName(ui_.choice),shiftName(ui_.choice),
             ui_.career.best[ui_.choice],ui_.career.total(),(unsigned long)ui_.career.shifts,
             int(ui_.storageOK),(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram(),
             frames_?0.001f*totalFrameUs_/frames_:0.f,0.001f*maxFrameUs_);

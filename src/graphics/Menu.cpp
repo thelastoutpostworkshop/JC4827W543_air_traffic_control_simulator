@@ -93,23 +93,31 @@ void stars(Canvas& g,int x,int y,int earned) {
 
 void drawMenu(Canvas& g,const Controls& ui) {
     g.rect({0,0,Width,Height},navy);
+    if (ui.page==Page::About) {
+        drawAbout(g);
+        return;
+    }
     if (ui.page==Page::Career) {
         career(g,ui);
         return;
     }
     skyline(g,ui.choice);
-    g.text(43,20,"AIR TRAFFIC SIMULATOR    1.0",Font::Small,cyan);
+    g.text(43,20,"AIR TRAFFIC SIMULATOR",Font::Small,cyan);
     g.largeText(13,55,"Tower Control",2,white,-1);
     char status[38];
     g.roundRect(CareerHome,8,edge);
-    g.roundRect({11,63,201,41},7,navy);
-    g.text(21,80,"Career",Font::Bold,white);
-    g.text(21,96,ui.storageOK?ui.career.rank():"Save unavailable",Font::Small,ui.storageOK?soft:amber);
-    star(g,134,83,amber);
-    snprintf(status,sizeof(status),"%d / 12",ui.career.total());
-    g.text(147,88,status,Font::Bold,white);
-    g.line(196,78,201,83,cyan,2);
-    g.line(201,83,196,88,cyan,2);
+    g.roundRect({11,63,CareerHome.w-2,41},7,navy);
+    g.text(19,80,"Career",Font::Bold,white);
+    g.text(19,96,ui.storageOK?ui.career.rank():"Save unavailable",Font::Small,ui.storageOK?soft:amber);
+    star(g,85,75,amber);
+    snprintf(status,sizeof(status),"%d/12",ui.career.total());
+    g.text(96,80,status,Font::Bold,white);
+    g.roundRect(AboutHome,8,edge);
+    g.roundRect({153,63,AboutHome.w-2,41},7,navy);
+    g.circle(182,75,7,cyan,1.5f);
+    g.dot(182,72,1,cyan);
+    g.line(182,75,182,78,cyan,2);
+    center(g,AboutHome,98,"About",Font::Bold,white);
 
     for (int i=0;i<2;++i) {
         const Box b=i?LakeTab:PortTab;

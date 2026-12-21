@@ -1,5 +1,11 @@
 # Tower Control release notes
 
+## 1.0.0-rc.2
+
+- Open **About** from Home for the Workshop portrait, creator story and installed app version.
+- Scan the QR code with a phone to open [Maker Tools](https://thelastoutpostworkshop.github.io/makertools/).
+- Keep the version shown on the board, in the boot log, in the desktop preview and in release filenames in sync.
+
 ## 1.0.0-rc.1
 
 This candidate targets the ESP32-S3 JC4827W543 with GT911 touch. Physical board validation is pending.

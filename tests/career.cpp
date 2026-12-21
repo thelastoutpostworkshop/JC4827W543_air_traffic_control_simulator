@@ -95,6 +95,15 @@ void screenFlow() {
     display.changed.visit([](Box){ assert(false); });
     assert(touch(CareerHome)==Action::Menu && ui.page==Page::Career);
     assert(touch(CareerBack)==Action::Menu && panel==home);
+    assert(touch(AboutHome)==Action::Menu && ui.page==Page::About);
+    const Pixels about=panel;
+    assert(about!=home);
+    for (Box background : {LakeTab,StartHome,PracticeHome,HomeJet,CareerHome}) {
+        assert(touch(background)==Action::None && ui.page==Page::About && panel==about);
+    }
+    advance(15000);
+    assert(display.changed.count()==0 && panel==about && !ui.elapsed() && !ui.savePending);
+    assert(touch(AboutBack)==Action::Menu && panel==home);
     assert(touch(HomeJet)==Action::Intro && ui.homeMs==0 && panel==opening);
     advance(IntroMs-1);
     assert(touch(HomeJet)==Action::Changed && ui.homeMs==IntroMs);
@@ -104,6 +113,10 @@ void screenFlow() {
         assert(touch(choice)==Action::Menu && ui.homeMs==IntroMs);
     }
     assert(ui.choice==3 && panel!=home);
+    assert(touch(HomeJet)==Action::Intro);
+    advance(375);
+    assert(touch(AboutHome)==Action::Menu && ui.homeMs==IntroMs && panel==about);
+    assert(touch(AboutBack)==Action::Menu && ui.page==Page::Home && ui.choice==3 && ui.com.muted);
     assert(touch(HomeJet)==Action::Intro);
     constexpr uint32_t frames=(IntroMs+66)/67;
     for (uint32_t i=0;i<frames;++i) advance(67);

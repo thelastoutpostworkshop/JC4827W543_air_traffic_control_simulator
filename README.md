@@ -1,6 +1,6 @@
 # Tower Control
 
-**1.0.0-rc.1** · [Installation and recovery](INSTALL.md) · [Release notes](CHANGELOG.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)
+**1.0.0-rc.2** · [Installation and recovery](INSTALL.md) · [Release notes](CHANGELOG.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)
 
 Run the tower at Port Alder or Lake Haven on the 480 × 272 **JC4827W543**. Choose an airport, tap **Day shift** or **Night shift**, then **Start shift**. Seven flights share one runway for three minutes. Port Alder uses coastal runway 07. Lake Haven uses runway 12 through a mountain pass. The simulator runs offline with built-in voices.
 
@@ -9,6 +9,12 @@ Run the tower at Port Alder or Lake Haven on the 480 × 272 **JC4827W543**. Choo
 | ![Home screen with the Port Alder day shift selected](docs/home.png) | ![Night radar with illuminated roads and WJA217 queued behind ACA452](docs/lake-night.png) |
 
 At startup the airliner climbs over the tower to a five-second melody. The ESP32 synthesizes each note and its reverberation live. **Tap any control to skip straight to your choice**, or tap the sky to skip without selecting anything. Once the plane settles, tap it to replay the intro. Returning Home keeps the lights moving without repeating the music. The theme follows the volume and mute settings and works without an SD card.
+
+## About the Workshop
+
+Tap **About** beside **Career** on Home to see the Workshop portrait and the exact version of Tower Control running on your display. **Back** restores your selected airport and time of day. The page works offline. Scanning its QR code with a phone opens [Maker Tools](https://thelastoutpostworkshop.github.io/makertools/) on the phone.
+
+![The Workshop portrait, Tower Control version and Maker Tools QR code](docs/about.png)
 
 ## First flight
 

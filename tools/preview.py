@@ -50,7 +50,9 @@ def render(proc, ms, selected, tap=(-1, -1)):
 def interactive(proc, ms, selected):
     import tkinter as tk
     root = tk.Tk()
-    root.title("Tower Control | 1.0 RC1")
+    version = next(line.split('"')[1] for line in (ROOT / 'src/Version.h').read_text().splitlines()
+                   if line.startswith('#define ATC_VERSION '))
+    root.title(f"Tower Control | {version}")
     display = tk.Label(root, bd=0, highlightthickness=0)
     display.pack()
     start = time.monotonic()

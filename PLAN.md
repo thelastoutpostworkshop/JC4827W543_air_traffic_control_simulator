@@ -261,6 +261,14 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 - [ ] Check all 210 embedded clips at boot, different voices in Practice and shifts, both runway numbers, emergency priority, speaker clarity and saved career scores on the board.
 - [ ] Verify all 210 optional replacements and available PSRAM with the new physical microSD pack.
 
+### Tower Control 1.0.0-rc.2
+
+- [x] Add **About** beside **Career** on Home with the Workshop portrait, logo, short biography and full firmware version from `src/Version.h`.
+- [x] Test opening during the intro, tapping inactive controls, idling without display transfers and returning to the same airport and shift. Match partial updates to the full desktop render.
+- [x] Decode the QR code from the native 480 × 272 desktop render and confirm the exact destination `https://thelastoutpostworkshop.github.io/makertools/`.
+- [x] Pass the full desktop suite with address and undefined-behavior sanitizers. Compile `atc-jc4827w543` in Arduino Maker Workshop. The app uses 2,338,584 of 3,145,728 bytes, an increase of 48,436 bytes over RC1. Static RAM stays at 77,136 bytes.
+- [ ] Verify on the JC4827W543 that the portrait and version are clear, the QR code opens Maker Tools from a phone and Back returns to the selected shift.
+
 ### Tower Control 1.0.0-rc.1
 
 - [x] Add **Learn** with four guided orders on the live Port Alder radar. Verify that only the highlighted order advances the lesson and that entering the scored game starts a fresh shift.

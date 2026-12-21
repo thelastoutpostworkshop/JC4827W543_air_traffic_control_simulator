@@ -46,9 +46,12 @@ python -m esptool --chip esp32s3 --port YOUR_PORT write-flash --flash-mode keep 
 ## First start and recovery
 
 1. Wait for the Tower Control home screen.
-2. Tap **Career** to check any previous records.
-3. Tap **Back to shifts**.
-4. Tap **Learn** for a guided flight sequence.
+2. Tap **About** to check the installed version.
+3. Scan the QR code with your phone to check that it opens [Maker Tools](https://thelastoutpostworkshop.github.io/makertools/).
+4. Tap **Back**.
+5. Tap **Career** to check any previous records.
+6. Tap **Back to shifts**.
+7. Tap **Learn** for a guided flight sequence.
 
 If startup stalls, check the serial log at 115200 baud for the firmware version, memory availability and touch status. A touch error points to the GT911 controller. A frame allocation error calls for checking the OPI PSRAM profile and board model. If the application does not boot after a layout change, verify the target and offsets before reinstalling the four matching files.
 

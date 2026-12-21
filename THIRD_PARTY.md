@@ -9,6 +9,9 @@ The [MIT license](LICENSE) covers the original simulator code. The third-party c
 | GFX Library for Arduino 1.7.0 | NV3041A display | [Arduino_GFX](https://github.com/moononournation/Arduino_GFX) · [BSD notice](assets/GFX-LICENSE.txt) |
 | TAMC_GT911 1.0.2 | Capacitive touch | [GT911](https://github.com/tamctec/gt911-arduino) · [Apache 2.0](assets/GT911-LICENSE.txt) |
 | DejaVu Sans | Rasterized glyphs in `Fonts.cpp` | [DejaVu fonts](https://dejavu-fonts.github.io/) · [font notice](assets/DejaVu-LICENSE.txt) |
+| The Last Outpost Workshop | Creator portrait, mountain mark and adapted biography | [Workshop About page](https://thelastoutpostworkshop.github.io/about/) · [site notice](assets/Workshop-LICENSE.txt) |
+
+The About page uses the [Workshop portrait](https://thelastoutpostworkshop.github.io/portrait.png) and a QR code for [Maker Tools](https://thelastoutpostworkshop.github.io/makertools/). The checked-in RGB565 and QR tables work offline. Regeneration with `python tools/make_about.py path/to/portrait.png` requires FFmpeg and OpenCV on the development computer.
 
 The radio bank and optional microSD pack contain speech generated with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) and [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx). The model and runtime are used for asset generation only.
 
