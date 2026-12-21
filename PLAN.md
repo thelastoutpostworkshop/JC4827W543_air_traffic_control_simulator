@@ -332,7 +332,30 @@ The table averages three-second serial reports. Peak is the longest draw and tra
 - [x] Add [independent benchmark controls](README.md#compare-graphics-text-and-display-transfers) for weather, RGB565 primitives, text and QSPI transfers. Keep C++ and standard transfers as the startup defaults.
 - [x] Check clipping, font coverage, scaled text, changed tiles and packed display bytes in the desktop tests. Run the suite with address and undefined behaviour sanitizers.
 - [x] Compare the compiled Xtensa routines against reference output in an emulator for 962 fills, 50,000 glyph rows and every even pixel count through a 480 × 16 strip.
-- [ ] On the JC4827W543, check the panel for colour changes, clipped text and seams between tiles. Record the four benchmark results and compare paint, send, peak frame time and FPS for the same drill with one setting changed at a time.
+- [x] On 21 December 2026, upload `e988ade` with profile `atc-jc4827w543` to the ESP32-S3 on COM8. The flash hash verified and the simulator started with 8 MiB PSRAM, GT911 touch and a 480 × 272 NV3041A panel at 32 MHz.
+- [x] Check the physical display. The tester reported good colours and edges and no visual problems.
+- [x] Record all four paired benchmarks. Every drawing comparison matched the reference pixels and redraw tiles. Every display comparison matched the expected high-byte-first RGB565 bytes.
+- [x] Compare Mayday with only the display setting changed, then compare the baseline with all four optimizations enabled.
+- [ ] Isolate the graphics and text settings in separate Mayday runs to measure their individual effect on live frame times.
+
+**On-board benchmarks** averaged the reported six-pass batches after warm-up. Each row measures a different workload. The display test includes sending five tile runs over QSPI.
+
+| Workload | Passes per path | Original (µs) | Optimized (µs) | Time saved |
+| --- | ---: | ---: | ---: | ---: |
+| Weather | 12 | 6,735.5 | 2,962.0 | 56.0% |
+| Graphics | 12 | 6,112.0 | 5,730.0 | 6.3% |
+| Text | 12 | 4,021.0 | 2,599.5 | 35.4% |
+| Display | 24 | 4,452.0 | 2,870.8 | 35.5% |
+
+**Mayday with live weather and no orders** used the first five three-second reports per run, excluding the stopped drill at 16 seconds. Two baseline runs gave identical averages. Peak shows the longest draw and transfer observed in each run.
+
+| Settings | Mean FPS | Paint (ms) | Send (ms) | Draw + send (ms) | Peak (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| All C++ with standard transfers | 26.96 | 18.42 | 14.26 | 32.66 | 52.6 / 60.7 |
+| All C++ with packed transfers | 29.88 | 18.39 | 9.41 | 27.80 | 49.2 |
+| Weather, graphics and text on ASM with packed transfers | 29.96 | 14.57 | 9.37 | 23.92 | 42.4 |
+
+Packed transfers alone saved 4.86 ms per frame. Switching all four paths saved 8.74 ms (26.8%). The slowest optimized frame still exceeded the 33.3 ms budget at 30 FPS. Reconnecting COM8 sometimes restarted the board during testing. Check `renderer`, `gfx`, `text` and `tx` in the serial log for each run.
 
 ## First shift test case
 
