@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
 
 namespace {
@@ -55,18 +56,55 @@ int finish(Radio& r) {
     return peak;
 }
 
-void testLakeHaven() {
-    checkWords("ACA452",Call::Inbound,0,{Clip::ACA452,Clip::LakeInbound},true);
-    checkWords("WJA217",Call::Ready,0,{Clip::WJA217,Clip::LakeReady},true);
-    checkWords("UAL385",Call::Land,0,{Clip::LakeLand,Clip::UAL385},true);
-    checkWords("AAL785",Call::Wait,0,{Clip::LakeWait,Clip::AAL785},true);
-    checkWords("POE348",Call::Takeoff,0,{Clip::LakeTakeoff,Clip::POE348},true);
-    checkWords("ACA452",Call::Inbound,0,{Clip::ACA452,Clip::Inbound});
-    checkWords("WJA217",Call::Ready,0,{Clip::WJA217,Clip::Ready});
-    checkWords("UAL385",Call::Land,0,{Clip::Land,Clip::UAL385});
-    checkWords("AAL785",Call::Wait,0,{Clip::Wait,Clip::AAL785});
-    checkWords("POE348",Call::Takeoff,0,{Clip::Takeoff,Clip::POE348});
+void testPilots() {
+    // Identify expected fragments independently by their microSD filenames.
+    // V0..2 retain the original names. Other callsigns must ignore old WAVs.
+    const char* codes[]={"ACA452","WJA217","AFR831","JBU624","UAL385","DAL790","POE348","AAL785","FFT212"};
+    static_assert(PilotCount==int(sizeof(codes)/sizeof(codes[0])));
+    for (int i=0;i<PilotCount;++i) {
+        const char* code=codes[i];
+        const std::string voice="V"+std::to_string(i);
+        auto find=[](const std::string& name) {
+            for (int j=0;j<ClipCount;++j) if (name==assets[j].name) return Clip(j);
+            std::abort();
+        };
+        auto number=[&](const char* word){return find(voice+word);};
+        auto fixed=[&](const char* word){return find((i<3?"":voice)+word);};
+        const Clip who=fixed(code);
+        assert(!std::strcmp(pilots[int(who)].code,code));
+        checkWords(code,Call::Heading,35,{number("Heading"),number("D0"),number("D3"),number("D5"),who});
+        checkWords(code,Call::Speed,190,{number("Speed"),number("D1"),number("D9"),number("D0"),who});
+        checkWords(code,Call::Altitude,2500,
+                   {number("Altitude"),number("D2"),number("Thousand"),number("Half"),who});
+        if (i==2) {
+            checkWords(code,Call::Contact,0,{who,fixed("Contact")});
+        } else if (i==0 || (i>=3 && i<=5)) {
+            checkWords(code,Call::Inbound,0,{who,fixed("Inbound")});
+            checkWords(code,Call::Inbound,0,{who,fixed("LakeInbound")},true);
+            checkWords(code,Call::Land,0,{fixed("Land"),who});
+            checkWords(code,Call::Land,0,{fixed("LakeLand"),who},true);
+            checkWords(code,Call::LowFuel,0,{who,fixed("LowFuel")});
+            checkWords(code,Call::Hold,0,{fixed("Hold"),who});
+            checkWords(code,Call::Rejoin,0,{who,fixed("Rejoin")});
+            checkWords(code,Call::Vacated,0,{fixed("Vacated"),who});
+        } else {
+            checkWords(code,Call::Ready,0,{who,fixed("Ready")});
+            checkWords(code,Call::Ready,0,{who,fixed("LakeReady")},true);
+            checkWords(code,Call::Wait,0,{fixed("Wait"),who});
+            checkWords(code,Call::Wait,0,{fixed("LakeWait"),who},true);
+            checkWords(code,Call::Takeoff,0,{fixed("Takeoff"),who});
+            checkWords(code,Call::Takeoff,0,{fixed("LakeTakeoff"),who},true);
+            checkWords(code,Call::Airborne,0,{fixed("Airborne"),who});
+        }
+    }
+    Radio r;
+    r.say("JBU624",Call::Ready);
+    r.say("AAL785",Call::Land);
+    r.say("V3JBU624",Call::Heading,90);
+    assert(!r.active() && !r.pending());
+}
 
+void testLakeHaven() {
     Radio r;
     r.lake=true;
     r.muted=true;
@@ -169,7 +207,7 @@ void testMayday() {
     r.alert(Alert::Runway);
     r.say("AFR831",Call::Mayday);
     r.say("AFR831",Call::PriorityLand);
-    for (int i=0;i<int(Clip::AFR831);++i) r.say(assets[i].name,Call::Heading,120);
+    for (int i=0;i<int(Clip::AFR831);++i) r.say(pilots[i].code,Call::Heading,120);
     assert(!std::strcmp(r.caption(),"RWY CONFLICT"));
     r.alert(Alert::None);
     assert(!std::strcmp(r.caption(),"MAYDAY"));
@@ -242,18 +280,13 @@ void testRadio() {
     using namespace radio;
     const int valid=loadEmbedded();
     assert(valid==ClipCount);
+    testPilots();
     testLakeHaven();
     testSquelch();
     testAlerts();
     testMayday();
     checkWords("AFR831",Call::Mayday,0,{Clip::Mayday,Clip::AFR831,Clip::PriorityRequest});
     checkWords("AFR831",Call::PriorityLand,0,{Clip::PriorityLand,Clip::AFR831});
-    checkWords("ACA452",Call::Altitude,2500,
-               {Clip::V0Altitude,Clip::V0D2,Clip::V0Thousand,Clip::V0Half,Clip::ACA452});
-    checkWords("WJA217",Call::Speed,190,
-               {Clip::V1Speed,Clip::V1D1,Clip::V1D9,Clip::V1D0,Clip::WJA217});
-    checkWords("AFR831",Call::Heading,35,
-               {Clip::V2Heading,Clip::V2D0,Clip::V2D3,Clip::V2D5,Clip::AFR831});
 
     Radio r;
     r.say("WJA217",Call::Ready);

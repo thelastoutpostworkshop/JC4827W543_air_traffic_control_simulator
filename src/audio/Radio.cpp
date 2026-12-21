@@ -72,9 +72,35 @@ void Radio::remove(int i) {
 void Radio::say(const char* code,Call kind,int value) {
     int who=0;
     if (!code || value<0) return;
-    while (who<=int(Clip::AFR831) && strcmp(assets[who].name,code)!=0) ++who;
-    if (who>int(Clip::AFR831)) return;
-    const Message m{Clip(who),kind,value};
+    while (who<PilotCount && strcmp(pilots[who].code,code)!=0) ++who;
+    if (who==PilotCount) return;
+    // Resolve the spoken line and its caption together before queuing. An
+    // interrupted transmission keeps the same pilot and runway on resumption.
+    const auto& p=pilots[who];
+    Message m{Clip(who),kind,value,Clip::Count,nullptr};
+    auto line=[&](Clip word,const char* caption) {
+        m.word=word;
+        m.caption=caption;
+    };
+    switch (kind) {
+        case Call::Inbound: line(lake?p.lakeInbound:p.inbound,lake?"Request RWY 12":"Request landing"); break;
+        case Call::Ready:   line(lake?p.lakeReady:p.ready,lake?"Ready on 12":"Ready on 07"); break;
+        case Call::Hold:    line(p.hold,"Entering hold"); break;
+        case Call::Rejoin:  line(p.rejoin,"Back inbound"); break;
+        case Call::Land:    line(lake?p.lakeLand:p.land,lake?"Cleared on 12":"Cleared to land"); break;
+        case Call::Vacated: line(p.vacated,"Runway clear"); break;
+        case Call::Wait:    line(lake?p.lakeWait:p.wait,lake?"Hold short 12":"Holding short"); break;
+        case Call::Takeoff: line(lake?p.lakeTakeoff:p.takeoff,lake?"Takeoff 12":"Takeoff 07"); break;
+        case Call::Airborne:line(p.airborne,"Airborne"); break;
+        case Call::LowFuel: line(p.lowFuel,"LOW FUEL"); break;
+        case Call::Contact: line(p.contact,"Crossing"); break;
+        case Call::Mayday:  line(p.priorityRequest,"MAYDAY"); break;
+        case Call::PriorityLand: line(p.priorityLand,"Cleared to land"); break;
+        case Call::Heading: m.word=p.heading; break;
+        case Call::Altitude:m.word=p.altitude; break;
+        case Call::Speed:   m.word=p.speed; break;
+    }
+    if (m.word==Clip::Count) return;
     if (!speaking_) {
         start(m);
         return;
@@ -138,51 +164,26 @@ void Radio::start(Message m) {
     index_=count_=0;
     position_=0;
     part_=Part::Open;
-    // The callsign clips are grouped by pilot. Use the matching digit and
-    // phrase set throughout the readback, even across selection changes.
-    const int base=m.who<Clip::WJA217?int(Clip::V0D0):m.who<Clip::AFR831?int(Clip::V1D0):int(Clip::V2D0);
-    auto digit=[&](int d) { append(Clip(base+d%10)); };
-    auto phrase=[&](Clip c) { append(Clip(base+int(c)-int(Clip::V0D0))); };
-    auto fixed=[&](Clip clip,const char* text) {
-        append(clip);
-        snprintf(caption_,sizeof(caption_),"%s",text);
-    };
-    if (m.kind==Call::Mayday) append(Clip::Mayday);
+    const auto& p=pilots[int(m.who)];
+    auto digit=[&](int d) { append(Clip(int(p.digits)+d%10)); };
+    if (m.kind==Call::Mayday) append(p.mayday);
     const bool request=isRequest(m.kind) || m.kind==Call::LowFuel || m.kind==Call::Mayday;
     if (request) append(m.who);
-    switch (m.kind) {
-        case Call::Inbound: fixed(lake?Clip::LakeInbound:Clip::Inbound,lake?"Request RWY 12":"Request landing"); break;
-        case Call::Ready:   fixed(lake?Clip::LakeReady:Clip::Ready,lake?"Ready on 12":"Ready on 07"); break;
-        case Call::Hold:    fixed(Clip::Hold,"Entering hold"); break;
-        case Call::Rejoin:  fixed(Clip::Rejoin,"Back inbound"); break;
-        case Call::Land:    fixed(lake?Clip::LakeLand:Clip::Land,lake?"Cleared on 12":"Cleared to land"); break;
-        case Call::Vacated: fixed(Clip::Vacated,"Runway clear"); break;
-        case Call::Wait:    fixed(lake?Clip::LakeWait:Clip::Wait,lake?"Hold short 12":"Holding short"); break;
-        case Call::Takeoff: fixed(lake?Clip::LakeTakeoff:Clip::Takeoff,lake?"Takeoff 12":"Takeoff 07"); break;
-        case Call::Airborne:fixed(Clip::Airborne,"Airborne"); break;
-        case Call::LowFuel: fixed(Clip::LowFuel,"LOW FUEL"); break;
-        case Call::Contact: fixed(Clip::Contact,"Crossing"); break;
-        case Call::Mayday:  fixed(Clip::PriorityRequest,"MAYDAY"); break;
-        case Call::PriorityLand: fixed(Clip::PriorityLand,"Cleared to land"); break;
-        case Call::Heading:
-        case Call::Speed: {
-            const bool heading=m.kind==Call::Heading;
-            phrase(heading?Clip::V0Heading:Clip::V0Speed);
-            digit(m.value/100);
-            digit(m.value/10);
-            digit(m.value);
-            snprintf(caption_,sizeof(caption_),heading?"Heading %03d":"Speed %d kt",m.value);
-            break;
+    append(m.word);
+    if (m.kind==Call::Heading || m.kind==Call::Speed) {
+        digit(m.value/100);
+        digit(m.value/10);
+        digit(m.value);
+        snprintf(caption_,sizeof(caption_),m.kind==Call::Heading?"Heading %03d":"Speed %d kt",m.value);
+    } else if (m.kind==Call::Altitude) {
+        if (m.value>=1000) {
+            digit(m.value/1000);
+            append(p.thousand);
         }
-        case Call::Altitude:
-            phrase(Clip::V0Altitude);
-            if (m.value>=1000) {
-                digit(m.value/1000);
-                phrase(Clip::V0Thousand);
-            }
-            if (m.value%1000) phrase(Clip::V0Half);
-            snprintf(caption_,sizeof(caption_),"%d feet",m.value);
-            break;
+        if (m.value%1000) append(p.half);
+        snprintf(caption_,sizeof(caption_),"%d feet",m.value);
+    } else {
+        snprintf(caption_,sizeof(caption_),"%s",m.caption);
     }
     if (!request) append(m.who);
 }

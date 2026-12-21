@@ -165,22 +165,43 @@ Both the runway drill and the scored shift permit the early launch. Practice kee
 
 ## Listen to the pilots
 
-Three synthetic voices cover arrivals, departures and overflights. Each pilot uses the same voice for their callsign, clearance and numbers. A soft burst of radio hiss fades in and out at each end of a transmission. The mixer adds this effect to both voice packs. The speaker area at the top left shows the transmitting callsign and a caption. The rest of the radar stays live.
+Each of the nine aircraft has a distinct voice for its callsign, clearances and numbers. The same pilot follows the aircraft between exercises and airports. Kore is the tenth voice and speaks only the two tower warnings. The speaker area shows the transmitting callsign and a caption. A soft burst of radio hiss fades in and out at each end of a transmission.
+
+The desktop `--radio-demo` sample plays the voices in this order.
+
+| Callsign | Voice | English accent | Role |
+|---|---|---|---|
+| ACA452 | Heart | American | Arrival |
+| JBU624 | Fenrir | American | Arrival |
+| UAL385 | Emma | British | Arrival |
+| DAL790 | Puck | American | Arrival |
+| WJA217 | Michael | American | Departure |
+| POE348 | Isabella | British | Departure |
+| AAL785 | Onyx | American | Departure |
+| FFT212 | Bella | American | Departure |
+| AFR831 | George | British | Overflight and Mayday |
+| TOWER | Kore | American | Traffic and runway conflicts |
 
 1. Listen for ACA452's landing request, WJA217's departure request and AFR831's first contact. These calls are spaced out over the first 16 seconds.
 2. While one pilot is talking, drag a different aircraft to a new heading. Release, then select another flight. The first pilot finishes and the readback identifies the flight you commanded. The current selection can change independently.
 3. Tap the **speaker** at the top left to open the radio controls. Choose one of five volume levels with **−** and **+**. **Mute** silences the voices and tones while retaining the level and captions. **Replay** queues the current or last call. **×** returns to the flight controls.
 4. Leave an arrival without a landing clearance for 75 seconds to trigger its low-fuel request. The amber symbol, callsign and **Low fuel** message stay visible even when muted. An existing hold finishes normally, but the pilot will decline a new hold. The warning clears at touchdown.
 
-Volume starts at 60% after a reboot. In the six-call queue, newer changes to the same setting for the same aircraft replace pending readbacks. Mayday calls, priority landing readbacks and low-fuel calls take precedence over routine traffic, in that order. Urgent tower warnings use a fourth voice and interrupt calls immediately. A relevant interrupted call restarts after the warning. Replay recalls pilot messages and stays disabled during a tower warning.
+Volume starts at 60% after a reboot. In the six-call queue, newer changes to the same setting for the same aircraft replace pending readbacks. Mayday calls, priority landing readbacks and low-fuel calls take precedence over routine traffic, in that order. Urgent tower warnings interrupt calls immediately. A relevant interrupted call restarts after the warning. Replay recalls pilot messages and stays disabled during a tower warning.
 
 ![Radio controls and live callsign](docs/radio.png)
 
 ### Optional microSD voices
 
-All 75 standard clips are embedded in flash. To use the higher-resolution version, unzip [PortAlder-HD.zip](extras/PortAlder-HD.zip) to the root of a microSD card so the first file is at `/PortAlder/ACA452.wav`. Both airports use this folder. Insert the card with power off and restart. The loader reads the files into PSRAM at startup. Older cards still work. The firmware supplies built-in clips for any missing or invalid files, including the five Lake Haven runway 12 calls.
+All 210 standard clips are embedded in flash at 8 kHz, 8-bit mono. Both airports can use the optional 12 kHz, 16-bit pack. Its sampling rate preserves the filtered radio speech band up to 3.42 kHz while letting the complete pack fit in PSRAM.
 
-For custom recordings, preserve the filenames and the meaning of each fragment. Use mono PCM WAV, 8 or 16 bits, at 8, 12, 16 or 24 kHz. Each file may be up to 5 seconds and 256 KiB. The loader accepts up to 4 MiB total. The optional pack uses 24 kHz 16-bit samples. The embedded pack uses 8 kHz 8-bit samples.
+1. Unzip [PortAlder-HD.zip](extras/PortAlder-HD.zip) to the root of a microSD card so the first file is at `/PortAlder/ACA452.wav`.
+2. Insert the card with the board powered off.
+3. Power on the board to load the pack into PSRAM.
+
+Missing or invalid files fall back to the embedded recordings. Older packs can still supply the three original Practice voices and tower alerts. The six reassigned callsigns now use filenames such as `V3JBU624.wav` so the old shared voices cannot override them.
+
+For custom recordings, preserve the filenames and the meaning of each fragment. Use mono PCM WAV, 8 or 16 bits, at 8, 12, 16 or 24 kHz. Each file may be up to 5 seconds and 256 KiB. The loader accepts up to 5 MiB total.
 
 ## Try the demo
 
@@ -282,7 +303,7 @@ The 160 ms selection cue and 600 ms speaker check use 48 kHz, 16-bit stereo I2S,
 
 ## Build for the display
 
-Open this folder as a trusted local sketch in VS Code. In Arduino Maker Workshop's Arduino Home, select **`atc-jc4827w543`** from [sketch.yaml](sketch.yaml). The profile pins the ESP32-S3 platform to 3.3.12, GFX Library for Arduino to 1.7.0 and TAMC_GT911 to 1.0.2. It uses 4 MB flash and OPI PSRAM. This version targets the capacitive GT911 panel and uses the board's I2S speaker output. No SD card or Wi-Fi is needed.
+Open this folder as a trusted local sketch in VS Code. In Arduino Maker Workshop's Arduino Home, select **`atc-jc4827w543`** from [sketch.yaml](sketch.yaml). The profile pins the ESP32-S3 platform to 3.3.12, GFX Library for Arduino to 1.7.0 and TAMC_GT911 to 1.0.2. It uses 4 MB flash and OPI PSRAM. **Huge APP** gives the sketch and embedded voices a 3 MiB application partition. This layout uses USB uploads, removes the second OTA slot and changes the SPIFFS area. The NVS partition for career scores stays at the same offset and size. This version targets the capacitive GT911 panel and uses the board's I2S speaker output. No SD card or Wi-Fi is needed.
 
 With AI integration enabled, use the Maker Workshop MCP tools to compile the named profile. Discover the native USB serial port each time the board reconnects. Upload the current build with the same profile and port. An upload replaces the existing firmware. Serial diagnostics at **115200 baud** report frame rate, render and transfer time, heap, PSRAM, selection and commands. Follow `[clear]` for accepted runway commands and `[rwy]` for occupancy and countdowns. Compare the target values in `[command]` with the selected flight's current values in `[atc]`. Touch timing starts at detection and ends after transmitting the updated frame.
 
@@ -319,6 +340,8 @@ The weather tests compare the forecast to the future live radar with aircraft po
 
 The generated WAV data in `src/audio/Clips.cpp` is ready for a normal Arduino build. Regeneration is optional. The English lines and voice assignments are in [tools/make_voices.py](tools/make_voices.py). The voices are generated locally using [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) and [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx). The models stay on the development computer.
 
-In a Python environment with `kokoro-onnx==0.6.1` and NumPy, put `kokoro-v1.0.int8.onnx` and `voices-v1.0.bin` from the [v1.0 model files](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0) in `out/speech/`. Run `python tools/make_voices.py` to regenerate the flash bank and the microSD archive. Keep the clip order intact because the radio groups callsigns and digit sets by pilot.
+In a Python environment with `kokoro-onnx==0.6.1` and NumPy, put `kokoro-v1.0.int8.onnx` and `voices-v1.0.bin` from the [v1.0 model files](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0) in `out/speech/`.
+
+Run `python tools/make_voices.py` to regenerate the flash bank, pilot lookup table and microSD archive together.
 
 The included glyph tables were generated from DejaVu Sans ([licence](assets/DejaVu-LICENSE.txt)). See [the font generator](tools/make_fonts.py) for regeneration instructions.

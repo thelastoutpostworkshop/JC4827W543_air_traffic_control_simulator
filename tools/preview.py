@@ -95,7 +95,7 @@ def main():
     parser.add_argument("--test", action="store_true", help="Run the scene checks and exit")
     parser.add_argument("--snapshot", type=Path, help="Write a PNG instead of opening a window")
     samples = parser.add_mutually_exclusive_group()
-    samples.add_argument("--radio-demo", type=Path, help="Export a WAV sample of the three pilots")
+    samples.add_argument("--radio-demo", type=Path, help="Export all nine pilots and both tower warnings as a WAV")
     samples.add_argument("--intro-demo", type=Path, help="Export the startup music as a WAV file")
     parser.add_argument("--ms", type=int, default=0)
     mode = parser.add_mutually_exclusive_group()

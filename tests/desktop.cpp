@@ -578,15 +578,26 @@ int main(int argc,char** argv) {
     }
     if (argc>1 && strcmp(argv[1],"--radio-demo")==0) {
         radio::Radio com;
-        com.say("ACA452",radio::Call::Inbound);
-        com.say("WJA217",radio::Call::Takeoff);
-        com.say("AFR831",radio::Call::Heading,35);
-        com.say("ACA452",radio::Call::Altitude,2500);
-        while (com.active()) {
-            cue::Block block;
-            com.render(block);
-            fwrite(block,sizeof(block),1,stdout);
-        }
+        // Drain each transmission before the next one to avoid queue eviction.
+        auto play=[&]() {
+            while (com.active()) {
+                cue::Block block;
+                com.render(block);
+                fwrite(block,sizeof(block),1,stdout);
+            }
+        };
+        using radio::Call;
+        com.say("ACA452",Call::Inbound); play();
+        com.say("JBU624",Call::Hold); play();
+        com.say("UAL385",Call::LowFuel); play();
+        com.say("DAL790",Call::Heading,35); play();
+        com.say("WJA217",Call::Takeoff); play();
+        com.say("POE348",Call::Wait); play();
+        com.say("AAL785",Call::Altitude,2500); play();
+        com.say("FFT212",Call::Airborne); play();
+        com.say("AFR831",Call::Mayday); play();
+        com.alert(radio::Alert::Traffic); play();
+        com.alert(radio::Alert::Runway); play();
         return 0;
     }
     Controls ui;

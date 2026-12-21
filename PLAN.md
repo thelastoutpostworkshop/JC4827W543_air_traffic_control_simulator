@@ -251,6 +251,16 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 - [x] The 60-second COM8 capture confirmed all 75 clips and the saved Port Alder best of 300 points. In Lake Haven night, WJA217 queued at 0:02.311. ACA452's late clearance at 0:13.585 followed a missed approach. The pass countdown fell from 11 seconds to zero and JBU624 received clearance at 0:35.940. The radar ran at 29.6–30.3 FPS. Peak draw and transfer time was 53.3 ms.
 - [x] Charles confirmed the southeast approach, audible “runway one two” calls and the landing control unlocking after the first storm on the JC4827W543. The second night closure and complete 700-point runs were verified on desktop.
 
+#### Distinct pilot voices
+
+- [x] Assign each of the nine callsigns its own Kokoro voice for first contact, clearances, digits and readbacks. Keep the original three Practice pilots, AFR831's emergency calls and Kore's two tower alerts. The [voice list](README.md#listen-to-the-pilots) follows the desktop audio demo.
+- [x] Embed 210 mono WAVs (1,676,749 bytes) and regenerate the optional 12 kHz, 16-bit microSD pack (5,011,666 bytes of the 5 MiB budget). The six new callsign filenames prevent older cards from mixing voices within one transmission.
+- [x] Run the desktop suite, AddressSanitizer and UndefinedBehaviorSanitizer. A separate desktop mixer check compared 344 transmissions including replays in each format. All 210 speech clips matched the expected samples in each run. The simulated card loader accepted all 210 new files, used 69 compatible files from the older 75-clip archive and retained embedded audio for missing or invalid files.
+- [x] Set `atc-jc4827w543` to Huge APP (3 MiB) on 4 MB flash with OPI PSRAM. The saved-score NVS partition remains at 0x9000 with size 0x5000. The new layout removes the second OTA slot and moves SPIFFS.
+- [x] Clean-build `atc-jc4827w543` with Arduino Maker Workshop. The firmware uses 2,281,824 of 3,145,728 application bytes and 76,976 bytes of static RAM.
+- [ ] Check all 210 embedded clips at boot, different voices in Practice and shifts, both runway numbers, emergency priority, speaker clarity and saved career scores on the board.
+- [ ] Verify all 210 optional replacements and available PSRAM with the new physical microSD pack.
+
 ### Loop 9 — Randomized solo shifts
 
 Start with a three-minute randomized shift at Port Alder. Test the traffic and scoring on the desktop and the JC4827W543 before adding longer shifts.
