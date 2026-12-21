@@ -219,6 +219,25 @@ Hold the **speaker area** at the upper left for 1.5 seconds. Opening diagnostics
 
 For the touchscreen check, tap the five cyan targets in order, starting at the upper left and finishing in the centre. **Test speaker** plays a longer two-note chime. Choose **Back to radar** to resume the current exercise.
 
+## Compare graphics, text and display transfers
+
+From **Practice**, hold the speaker area for 1.5 seconds and tap **Benchmarks**. The exercise pauses. Each row is independent. Tap either choice to time both paths and select the one you tapped. The cyan outline identifies the active choice. Times are in microseconds per workload, so lower is faster.
+
+| Row | Left | Right | Work timed per pass |
+| --- | --- | --- | --- |
+| Weather | C++ | ASM | One full weather overlay |
+| Graphics | C++ | ASM | Rectangles, rounded corners, lines, dots, a circle and an aircraft polygon |
+| Text | C++ | ASM | Callsigns, altitude and speed labels, a caption, a title and a scaled score |
+| Display | Standard | Packed | Copy, convert and send five tile runs over the 32 MHz QSPI bus |
+
+**Touch check** returns to the five targets. **Back to radar** resumes the exercise with your selections. Restarting the board restores all left-hand choices. For a gameplay comparison, change one row, repeat the same drill and compare the same time interval with weather in the same state.
+
+Each test discards a warm-up pair and averages six passes per choice, alternating which runs first. Drawing tests start with identical copies of the map and swap destination buffers. They compare every pixel and the changed tiles outside the timer. A mismatch or insufficient scratch memory restores the reference for that row.
+
+The graphics path uses [Xtensa rectangle fills](src/graphics/CanvasKernels.S) and packed RGB565 blending. Text uses an assembly loop for the four fonts and C++ blending for scaled text. The [packed display path](src/graphics/Transfer.S) swaps the two bytes of each pixel while copying to internal RAM. It skips a second conversion in the display library. The check compares staged bytes before any timed sends. The panel has no readback, so check colours, text and tile boundaries on the physical display after returning to the radar. Diagnostics always opens with the standard transfer path.
+
+At 115200 baud, look for `[wx-bench]`, `[gfx-bench]`, `[text-bench]` and `[display-bench]`. In gameplay, `[atc]` identifies the active paths with `renderer=` (weather), `gfx=`, `text=` and `tx=`. Compare average painting time (`paint`), tile copying and transfer time (`send`), peak draw and transfer time (`max`) and FPS. The 30 FPS target can hide a reduction in frame time.
+
 ## Compare C++ and assembly weather rendering
 
 1. On the ESP32-S3, open **Practice** and hold the speaker area for 1.5 seconds. Traffic pauses.
@@ -227,7 +246,7 @@ For the touchscreen check, tap the five cyan targets in order, starting at the u
 
 The comparison uses the cached airport map and three fixed Port Alder storm snapshots at 0, 30 and 60 seconds. After a warm-up, each renderer draws six full weather overlays. The order and destination buffers swap for the second pass over each snapshot. The timer excludes copying the map, checking pixels and sending the screen. A pixel mismatch or insufficient temporary PSRAM leaves C++ active.
 
-At 115200 baud, `[wx-bench]` reports the average `cpp_us` and `asm_us`, pixel check and selected renderer. For gameplay, compare the same exercise with weather enabled. The `[atc]` log shows the selected renderer, average screen painting time (`paint`), average tile copying and display time (`send`) and FPS. Gameplay redraws only changed tiles and targets 30 FPS, so a faster weather scan can leave FPS unchanged.
+The two weather shortcuts and the **Weather** row on the Benchmarks screen share the same selection and results.
 
 The [Xtensa routine](src/graphics/WeatherPairs.S) interpolates storm intensity and blends RGB565 pixels in pairs. C++ handles the fade behind the compass and any unpaired edge pixels. The flight model, hazard checks and storm data are shared.
 
@@ -258,6 +277,7 @@ python tools/preview.py --shift
 python tools/preview.py --close-pair
 python tools/preview.py --radio-demo out/pilots.wav
 python tools/preview.py --ms 7000 --flight ACA452 --snapshot out/arrival.png
+python tools/preview.py --flight bench --snapshot out/benchmarks.png
 ```
 
 Use the mouse to tap, drag and hold. Choose `--home` for the animated airport selection screen. With no arguments the preview starts in practice. The preview shares the simulation, input logic and drawing code with the board. Desktop career scores last for one session. The interactive desktop window is silent. Use `--intro-demo` for the theme or `--radio-demo` for pilot voices. Both export 48 kHz stereo WAV files. Physical touch and the developer-mode long press run on hardware. Choose `--flight check` for a static preview of the test pattern.
@@ -266,7 +286,7 @@ The tests compare timed flight commands and a hold, takeoff and landing sequence
 
 The conflict tests compare the airborne forecast against actual motion in 25 ms steps and exercise the muted controls, warning priority and both runway decisions. Shift tests replay all seven flights with direct and queued departures, compare full and partial redraws through both reports, and check one-tap replay, randomized clearances and an unattended shift.
 
-The weather tests compare the forecast to the future live radar with aircraft positions fixed. They check storm detection against rendered pixels, label and warning visibility, partial redraws and visibility after replay. Desktop tests compare a portable model of the assembly arithmetic against the original C++ renderer. The on-board comparison exercises the Xtensa instructions. Diversion replays exercise manual and assisted turns, the terrain floor, storm entry, separation, runway occupancy and landing at 15, 30 and 60 FPS.
+The weather tests compare the forecast to the future live radar with aircraft positions fixed. They check storm detection against rendered pixels, label and warning visibility, partial redraws and visibility after replay. Desktop tests compare portable models of the assembly routines against C++ for clipping, RGB565 blending, all printable glyphs, tile coverage and byte order. The on-board comparison exercises the Xtensa instructions and the actual display driver. Diversion replays exercise manual and assisted turns, the terrain floor, storm entry, separation, runway occupancy and landing at 15, 30 and 60 FPS.
 
 ## Regenerate the voice bank
 

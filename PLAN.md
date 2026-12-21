@@ -327,6 +327,13 @@ Start with a three-minute randomized shift at Port Alder. Test the traffic and s
 
 The table averages three-second serial reports. Peak is the longest draw and transfer in those windows. Mayday gained 1.68 FPS on average, but the slowest frame still reached 55 ms. A separate hybrid window near 40 seconds in Lake Haven night dropped to 22 FPS with a 68 ms peak. There was no matching C++ window at that time.
 
+### Graphics, text and display benchmarks
+
+- [x] Add [independent benchmark controls](README.md#compare-graphics-text-and-display-transfers) for weather, RGB565 primitives, text and QSPI transfers. Keep C++ and standard transfers as the startup defaults.
+- [x] Check clipping, font coverage, scaled text, changed tiles and packed display bytes in the desktop tests. Run the suite with address and undefined behaviour sanitizers.
+- [x] Compare the compiled Xtensa routines against reference output in an emulator for 962 fills, 50,000 glyph rows and every even pixel count through a 480 × 16 strip.
+- [ ] On the JC4827W543, check the panel for colour changes, clipped text and seams between tiles. Record the four benchmark results and compare paint, send, peak frame time and FPS for the same drill with one setting changed at a time.
+
 ## First shift test case
 
 These are starting values for gameplay tuning. One operation occupies the runway for 16 simulated seconds. A hold adds 25 seconds to an arrival. The low-fuel flight cannot hold.

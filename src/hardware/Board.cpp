@@ -1,6 +1,7 @@
 #include "Board.h"
 #include "../audio/Intro.h"
 #include "../audio/Radio.h"
+#include "../graphics/Transfer.h"
 #include "VoicePack.h"
 
 #include <Arduino.h>
@@ -14,11 +15,11 @@
 namespace board {
 namespace {
 
-constexpr int width = 480;
-constexpr int height = 272;
+constexpr int width = atc::Width;
+constexpr int height = atc::Height;
 constexpr int backlight = 1;
 // A contiguous internal-RAM staging area for partial PSRAM rows.
-alignas(4) uint16_t strip[16*width];
+alignas(16) uint16_t strip[atc::Damage::tile*width];
 Arduino_ESP32QSPI bus(45 /* CS */, 47 /* SCK */, 21, 48, 40, 39 /* D0..D3 */);
 Arduino_NV3041A display(&bus, GFX_NOT_DEFINED, 0 /* landscape */, true /* IPS */);
 TAMC_GT911 panel(8 /* SDA */, 4 /* SCL */, 3 /* INT */, 38 /* reset */, width, height);
@@ -181,11 +182,30 @@ void present(uint16_t *pixels, int y, int rows) {
   }
 }
 
-void presentTileRun(const uint16_t* frame, int x, int y, int w, int h) {
-  if (w<=0 || h<=0 || x<0 || x+w>width || y<0 || y+h>height || h>16) return;
+void presentTileRun(const uint16_t* frame, int x, int y, int w, int h, bool fast) {
+  if (fast) {
+    // The strip already contains high byte first. GFX's big-endian path
+    // sends it directly and completes the QSPI transaction before returning.
+    if (atc::packTransfer(strip,frame,{x,y,w,h}))
+      display.draw16bitBeRGBBitmap(x,y,strip,w,h);
+    return;
+  }
+  if (!frame || !atc::validTransfer({x,y,w,h})) return;
   for (int i=0;i<h;++i)
     memcpy(strip+i*w,frame+(y+i)*width+x,w*sizeof(uint16_t));
   display.draw16bitRGBBitmap(x,y,strip,w,h);
+}
+
+bool checkTransfer(const uint16_t* frame, int x, int y, int w, int h) {
+  if (!atc::packTransfer(strip,frame,{x,y,w,h})) return false;
+  const auto* wire=reinterpret_cast<const uint8_t*>(strip);
+  for (int row=0;row<h;++row) {
+    const uint16_t* src=frame+(y+row)*width+x;
+    for (int col=0;col<w;++col,wire+=2) {
+      if (wire[0]!=(src[col]>>8) || wire[1]!=(src[col]&255)) return false;
+    }
+  }
+  return true;
 }
 
 bool touch(int &x, int &y) {

@@ -10,7 +10,9 @@ bool begin(radio::Radio& radio);
 
 // Pixels starts at the first requested row, in native RGB565, 480 pixels per row.
 void present(uint16_t *pixels, int y, int rows);
-void presentTileRun(const uint16_t* frame, int x, int y, int w, int h);
+void presentTileRun(const uint16_t* frame, int x, int y, int w, int h, bool fast=false);
+// Verify packed wire bytes against the original pixels without writing the panel.
+bool checkTransfer(const uint16_t* frame, int x, int y, int w, int h);
 
 // Returns the current contact state. Coordinates are valid while down.
 bool touch(int &x, int &y);

@@ -41,10 +41,13 @@ struct Damage {
     }
 };
 
+struct CanvasModes { bool graphics=false, text=false; };
+
 // All rectangles use an exclusive far edge. Drawing always clips to the panel.
 class Canvas {
 public:
-    explicit Canvas(Color* pixels, Damage* damage=nullptr) : pixels_(pixels),damage_(damage) {}
+    explicit Canvas(Color* pixels, Damage* damage=nullptr, CanvasModes modes={})
+        : pixels_(pixels),damage_(damage),modes_(modes) {}
     void clip(int top = 0, int bottom = Height) { top_ = top; bottom_ = bottom; }
     void pixel(int x, int y, Color color, int alpha = 255);
     void rect(Box bounds, Color color);
@@ -57,8 +60,10 @@ public:
     int largeText(int x,int baseline,const char* s,int scale,Color color,int tracking=0);
     static int measure(const char* s, Font font);
 private:
+    void plot(int x,int y,Color color,int alpha,bool packed);
     Color* pixels_;
     Damage* damage_;
+    CanvasModes modes_;
     int top_ = 0, bottom_ = Height;
 };
 } // namespace atc

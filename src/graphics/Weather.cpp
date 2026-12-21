@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstring>
-#include <iterator>
 
 #ifdef ARDUINO_ARCH_ESP32
 #include <sdkconfig.h>
@@ -260,51 +258,5 @@ void Weather::compose(Color* frame,Box b,WxRenderer renderer) const {
             for (int x=left;x<end;++x) drawPixel(x);
         }
     }
-}
-
-void WxBenchmark::compare(WxRenderer requested,const Color* map,Color* frame,Color* scratch,
-                          uint32_t (*clockUs)()) {
-    selected=WxRenderer::Cpp;
-    cppUs=hybridUs=0;
-    if (!scratch) {
-        status=Status::NoMemory;
-        return;
-    }
-    constexpr size_t bytes=Width*Height*sizeof(Color);
-    constexpr uint32_t times[]={0,30000,60000};
-    static_assert(Runs==2*std::size(times));
-    Weather scene;
-    Damage unused;
-    // Discard one warm-up pair. Swap both order and PSRAM buffers for each
-    // snapshot on its second pass. Leave the live weather cache untouched.
-    for (int i=0;i<=Runs;++i) {
-        scene.update(times[i%std::size(times)],true,unused);
-        auto render=[&](WxRenderer mode,Color* dst) {
-            std::memcpy(dst,map,bytes);
-            const uint32_t start=clockUs();
-            scene.compose(dst,{0,MapTop,Width,MapBottom-MapTop},mode);
-            return clockUs()-start;
-        };
-        uint32_t cpp,hybrid;
-        if (i%2==0) {
-            hybrid=render(WxRenderer::Hybrid,scratch);
-            cpp=render(WxRenderer::Cpp,frame);
-        } else {
-            cpp=render(WxRenderer::Cpp,scratch);
-            hybrid=render(WxRenderer::Hybrid,frame);
-        }
-        if (std::memcmp(frame,scratch,bytes)!=0) {
-            status=Status::Mismatch;
-            return;
-        }
-        if (i>0) {
-            cppUs+=cpp;
-            hybridUs+=hybrid;
-        }
-    }
-    cppUs/=Runs;
-    hybridUs/=Runs;
-    status=Status::Matched;
-    selected=requested;
 }
 } // namespace atc

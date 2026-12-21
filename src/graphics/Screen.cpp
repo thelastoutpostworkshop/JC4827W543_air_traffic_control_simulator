@@ -584,7 +584,7 @@ void aircraft(Canvas& g,const Controls& ui,int id,bool active) {
 } // namespace
 
 void Screen::begin() {
-    Canvas background(map);
+    Canvas background(map,nullptr,bench.modes());
     drawMap(background);
     mapScenario=0;
     invalid=true;
@@ -602,7 +602,7 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
         // Follow every frame during the climb, then halve the work at idle.
         const uint32_t ms=ui.homeMs<IntroMs?ui.homeMs:IntroMs+(ui.homeMs-IntroMs)/60*60;
         if (invalid || shownChoice!=ui.choice) {
-            Canvas full(frame);
+            Canvas full(frame,nullptr,bench.modes());
             drawMenu(full,ui);
             changed.mark(0,0,Width,Height);
             previous=Damage{};
@@ -625,7 +625,7 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
             previous=Damage{};
         }
         shownSkyMs=ms;
-        Canvas sky(frame,&previous);
+        Canvas sky(frame,&previous,bench.modes());
         sky.clip(0,PortTab.y);
         animateSky(sky,ui.choice,ms);
         for (int i=0;i<Damage::bands;++i) changed.bits[i]|=previous.bits[i];
@@ -635,7 +635,7 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
         changed=Damage{};
         if (reportVisible && !invalid) return;
         const Shift& s=ui.shift;
-        Canvas full(frame);
+        Canvas full(frame,nullptr,bench.modes());
         drawReport(full,{s.score(),s.completed,s.delaySeconds,s.conflicts,s.headline(),s.advice(),
                          s.scenario,ui.career.best[s.scenario],ui.personalBest,ui.storageOK});
         changed.mark(0,0,Width,Height);
@@ -649,7 +649,7 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
     }
     const int scenario=ui.inShift()?ui.shift.scenario:0;
     if (scenario!=mapScenario) {
-        Canvas background(map);
+        Canvas background(map,nullptr,bench.modes());
         drawMap(background,scenario);
         mapScenario=scenario;
         invalid=true;
@@ -670,11 +670,11 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
             int at=y*Width+b.x;
             memcpy(frame+at,map+at,b.w*sizeof(Color));
         }
-        weather.compose(frame,b,wxBench.selected);
+        weather.compose(frame,b,bench.rows[Benchmarks::WeatherScan].fast?WxRenderer::Hybrid:WxRenderer::Cpp);
     });
     changed=previous;
     previous=Damage{};
-    Canvas g(frame,&previous);
+    Canvas g(frame,&previous,bench.modes());
     g.clip(MapTop,MapBottom);
     const int selected=ui.selected;
     const int occupied=ui.inShift()?ui.shift.occupant():ui.traffic.occupant();
@@ -720,7 +720,7 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
         maydayMenu(g);
     }
     for (int i=0;i<Damage::bands;++i) changed.bits[i]|=previous.bits[i];
-    Canvas chrome(frame);
+    Canvas chrome(frame,nullptr,bench.modes());
     const bool radioChanged=radioRevision!=ui.com.revision;
     radioRevision=ui.com.revision;
     if (ui.watching && drawBar) drawHeader=true;
@@ -746,11 +746,53 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
     }
 }
 
+void Screen::benchmarkPanel() {
+    invalid=true;
+    Canvas g(frame);
+    g.rect({0,0,Width,Height},panel);
+    g.text(12,23,"Renderer benchmarks",Font::Title,white);
+    g.text(282,22,"Microseconds  /  lower is faster",Font::Small,soft);
+    constexpr const char* labels[]={"Weather","Graphics","Text","Display"};
+    constexpr const char* units[]={"Full overlay","Shapes & edges","Labels & scores","Five tile runs"};
+    using Status=Benchmarks::Status;
+    for (int i=0;i<Benchmarks::Count;++i) {
+        const auto& result=bench.rows[i];
+        const bool display=i==Benchmarks::Display;
+        const int y=benchChoice(i,false).y;
+        g.text(12,y+17,labels[i],Font::Bold,white);
+        const bool failed=result.status==Status::Mismatch || result.status==Status::NoMemory;
+        const char* hint=result.status==Status::NoMemory?"Low PSRAM":
+                         result.status==Status::Mismatch?(display?"Byte mismatch":"Draw mismatch"):units[i];
+        g.text(12,y+33,hint,Font::Small,failed?amber:soft);
+        for (bool fast:{false,true}) {
+            const Box b=benchChoice(i,fast);
+            const bool selected=fast==result.fast;
+            g.roundRect(b,7,selected?cyan:edge);
+            g.roundRect({b.x+2,b.y+2,b.w-4,b.h-4},5,selected?rgb(0x104658):rgb(0x142d40));
+            const char* mode=display?(fast?"Packed":"Standard"):(fast?"ASM":"C++");
+            g.text(b.x+10,y+26,mode,Font::Bold,selected?cyan:white);
+            char time[20];
+            const char* value=Weather::hasAssembly()?"Test":"Board only";
+            if (result.status==Status::Matched) {
+                snprintf(time,sizeof(time),"%lu",(unsigned long)(fast?result.fastUs:result.baseUs));
+                value=time;
+            }
+            g.text(b.x+b.w-10-Canvas::measure(value,Font::Body),y+26,value,Font::Body,white);
+        }
+    }
+    g.roundRect(TouchButton,7,rgb(0x21465b));
+    centered(g,TouchButton,250,"Touch check",Font::Bold,white);
+    g.roundRect(ResumeButton,7,rgb(0x066885));
+    centered(g,ResumeButton,250,"Back to radar",Font::Bold,white);
+}
+
 void Screen::testPattern(int target, uint32_t heap, uint32_t psram, bool closePair) {
     invalid=true;
     Canvas g(frame);
     g.rect({0,0,Width,Height},panel);
-    g.text(115,26,"Display and touch check",Font::Title,white);
+    g.text(60,27,"Display & touch",Font::Title,white);
+    g.roundRect(BenchButton,7,rgb(0x066885));
+    centered(g,BenchButton,27,"Benchmarks",Font::Bold,white);
     constexpr Color swatches[]={rgb(0xff0000),rgb(0x00ff00),rgb(0x0000ff),
         cyan,rgb(0xff00ff),rgb(0xffff00),white,rgb(0x808080),rgb(0)};
     for (int i=0;i<9;++i) g.rect({60+i*40,47,40,26},swatches[i]);
@@ -766,9 +808,10 @@ void Screen::testPattern(int target, uint32_t heap, uint32_t psram, bool closePa
     auto centerText=[&](int y,const char* s,Color c) {
         g.text((Width-g.measure(s,Font::Bold))/2,y,s,Font::Bold,c);
     };
-    using Status=WxBenchmark::Status;
-    auto renderer=[&](Box b,WxRenderer mode,const char* name,uint32_t us) {
-        const bool active=mode==wxBench.selected;
+    using Status=Benchmarks::Status;
+    const auto& wxBench=bench.rows[Benchmarks::WeatherScan];
+    auto renderer=[&](Box b,bool fast,const char* name,uint32_t us) {
+        const bool active=fast==wxBench.fast;
         const bool available=Weather::hasAssembly();
         g.roundRect(b,8,active?cyan:edge);
         g.roundRect({b.x+2,b.y+2,b.w-4,b.h-4},6,active?rgb(0x104658):rgb(0x142d40));
@@ -782,8 +825,8 @@ void Screen::testPattern(int target, uint32_t heap, uint32_t psram, bool closePa
         g.text(b.x+(b.w-g.measure(detail,Font::Body))/2,b.y+42,detail,Font::Body,
                wxBench.status==Status::Mismatch || wxBench.status==Status::NoMemory?amber:soft);
     };
-    renderer(WxCppButton,WxRenderer::Cpp,"WX C++",wxBench.cppUs);
-    renderer(WxAsmButton,WxRenderer::Hybrid,"WX ASM",wxBench.hybridUs);
+    renderer(WxCppButton,false,"WX C++",wxBench.baseUs);
+    renderer(WxAsmButton,true,"WX ASM",wxBench.fastUs);
     if (target<5) snprintf(text,sizeof(text),"Tap the cyan target  %d / 5",target+1);
     else snprintf(text,sizeof(text),"All five targets passed");
     centerText(183,text,target<5?white:green);

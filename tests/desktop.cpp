@@ -45,6 +45,7 @@ void testShift();
 void testShiftTrack();
 void testShiftLabels();
 void testWeather();
+void testCanvas();
 void testLabelMotion();
 void testPerformance();
 void testDiversion();
@@ -309,6 +310,7 @@ void test(Screen screen) {
     testShiftTrack();
     testShiftLabels();
     testWeather();
+    testCanvas();
     testLabelMotion();
     testPerformance();
     testDiversion();
@@ -326,12 +328,13 @@ void test(Screen screen) {
     testAlerts();
     testControls();
     for (Point target : Targets) {
-        for (Box b : {SpeakerButton,PairButton,BackButton,WxCppButton,WxAsmButton})
+        for (Box b : {SpeakerButton,PairButton,BackButton,WxCppButton,WxAsmButton,BenchButton})
             assert(!b.contains(int(target.x),int(target.y),23));
     }
     std::vector<Color> baseline(Width*Height);
     std::vector<Color> panel(Width*Height);
     Screen reference{baseline.data(),screen.map};
+    for (auto& row:screen.bench.rows) row.fast=true;
     Controls ui;
     auto checkFrame=[&](bool header,bool footer,bool hintOnly=false) {
         screen.paint(ui,header,footer,hintOnly);
@@ -581,7 +584,7 @@ int main(int argc,char** argv) {
     unsigned ms,previous=0; int selected,x,y;
     std::vector<unsigned char> rgb8(Width*Height*3);
     while (scanf("%u%d%d%d",&ms,&selected,&x,&y)==4) {
-        if (selected < -1 || selected>8 || ms<previous) return 1;
+        if (selected < -1 || selected>9 || ms<previous) return 1;
         // Run the same 10 ms mixer as I2S to time captions on the desktop.
         for (unsigned i=previous/10;ui.com.active() && i<ms/10;++i) {
             cue::Block block;
@@ -589,7 +592,8 @@ int main(int argc,char** argv) {
         }
         ui.advance(ms-previous);
         previous=ms;
-        if (selected>=FlightCount) screen.testPattern(selected-FlightCount,165888,7602176);
+        if (selected==9) screen.benchmarkPanel();
+        else if (selected>=FlightCount) screen.testPattern(selected-FlightCount,165888,7602176);
         else {
             if (!ui.inShift()) ui.selected=selected;
             ui.sample(x>=0,x,y,ms);

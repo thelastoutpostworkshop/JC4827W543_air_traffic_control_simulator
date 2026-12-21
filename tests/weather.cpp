@@ -43,35 +43,36 @@ void compareRenderers() {
 
 void benchmarkControls() {
     Pixels map(Width*Height,rgb(0x294261)),frame(map.size()),scratch(map.size());
-    WxBenchmark bench;
-    using Status=WxBenchmark::Status;
-    assert(bench.status==Status::Idle && bench.selected==WxRenderer::Cpp);
+    Benchmarks suite;
+    auto& bench=suite.rows[Benchmarks::WeatherScan];
+    using Status=Benchmarks::Status;
+    assert(bench.status==Status::Idle && !bench.fast);
     // Simulate timer wrap and a slow warm-up. Each measured pass costs 17 us.
     static unsigned ticks;
     auto now=[]() -> uint32_t {
         const auto i=ticks++;
         return i<4?i*1000:0xfffffff8u+(i-4)*17;
     };
-    for (auto mode:{WxRenderer::Hybrid,WxRenderer::Cpp}) {
+    for (bool mode:{true,false}) {
         ticks=0;
-        bench.compare(mode,map.data(),frame.data(),scratch.data(),now);
-        assert(ticks==4*(bench.Runs+1));
-        assert(bench.status==Status::Matched && bench.selected==mode);
-        assert(bench.cppUs==17 && bench.hybridUs==17 && frame==scratch && frame!=map);
+        suite.compare(Benchmarks::WeatherScan,mode,map.data(),frame.data(),scratch.data(),now);
+        assert(ticks==4*(suite.Runs+1));
+        assert(bench.status==Status::Matched && bench.fast==mode);
+        assert(bench.baseUs==17 && bench.fastUs==17 && frame==scratch && frame!=map);
     }
     assert(map==Pixels(map.size(),rgb(0x294261)));
-    bench.selected=WxRenderer::Hybrid;
-    bench.compare(WxRenderer::Hybrid,map.data(),frame.data(),nullptr,now);
-    assert(bench.status==Status::NoMemory && bench.selected==WxRenderer::Cpp);
+    bench.fast=true;
+    suite.compare(Benchmarks::WeatherScan,true,map.data(),frame.data(),nullptr,now);
+    assert(bench.status==Status::NoMemory && !bench.fast);
     // Inject a changed pixel after the first pass to test the C++ fallback.
     static Color* damaged;
     damaged=scratch.data();
     ticks=0;
-    bench.compare(WxRenderer::Hybrid,map.data(),frame.data(),scratch.data(),[]() -> uint32_t {
+    suite.compare(Benchmarks::WeatherScan,true,map.data(),frame.data(),scratch.data(),[]() -> uint32_t {
         if (++ticks==2) damaged[0]^=1;
         return ticks;
     });
-    assert(bench.status==Status::Mismatch && bench.selected==WxRenderer::Cpp);
+    assert(bench.status==Status::Mismatch && !bench.fast);
 }
 
 void stormCores() {
@@ -158,7 +159,7 @@ void testWeather() {
     Screen screen{frame.data(),map.data()};
     screen.begin();
     // Exercise hybrid partial redraws against fresh C++ reference frames.
-    screen.wxBench.selected=WxRenderer::Hybrid;
+    screen.bench.rows[Benchmarks::WeatherScan].fast=true;
     uint32_t previous=0;
     auto draw=[&](bool bar) {
         screen.paint(ui,ui.elapsed()/1000!=previous/1000,bar);

@@ -8,7 +8,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 SIZE = (480, 272)
-FLIGHTS = {"none": -1, "ACA452": 0, "WJA217": 1, "AFR831": 2, "check": 3}
+FLIGHTS = {"none": -1, "ACA452": 0, "WJA217": 1, "AFR831": 2, "check": 3, "bench": 9}
 
 
 def build():
@@ -28,7 +28,7 @@ def build():
     subprocess.run([*launcher, compiler, "-std=c++17", "-O2", "-Wall", "-Wextra",
                     "tests/desktop.cpp", "tests/traffic.cpp", "tests/runway.cpp", "tests/wave.cpp", "tests/radio.cpp",
                     "tests/rush.cpp", "tests/separation.cpp", "tests/shift.cpp",
-                    "tests/shift_track.cpp", "tests/shift_labels.cpp", "tests/weather.cpp",
+                    "tests/shift_track.cpp", "tests/shift_labels.cpp", "tests/weather.cpp", "tests/canvas.cpp",
                     "tests/label_motion.cpp", "tests/performance.cpp", "tests/diversion.cpp",
                     "tests/priority.cpp", "tests/mayday.cpp", "tests/timetables.cpp", "tests/recording.cpp",
                     "tests/career.cpp", "tests/intro_audio.cpp",

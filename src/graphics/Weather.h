@@ -29,16 +29,4 @@ private:
     bool visible=false;
     int sector=0;
 };
-
-// Run only while diagnostics has paused the simulation. Both destinations
-// must be full-sized scratch frames, separate from the cached map.
-struct WxBenchmark {
-    enum class Status { Idle, Matched, Mismatch, NoMemory };
-    static constexpr int Runs=6;
-    WxRenderer selected=WxRenderer::Cpp;
-    Status status=Status::Idle;
-    uint32_t cppUs=0,hybridUs=0;
-    void compare(WxRenderer requested,const Color* map,Color* frame,Color* scratch,
-                 uint32_t (*clockUs)());
-};
 } // namespace atc

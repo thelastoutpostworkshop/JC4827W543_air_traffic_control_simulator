@@ -51,8 +51,9 @@ void RadarApp::refresh(bool controls, bool hintOnly) {
     const uint32_t start=micros(), elapsed=ui_.elapsed();
     screen_.paint(ui_,elapsed/1000!=drawnMs_/1000,controls,hintOnly);
     paintUs_+=micros()-start;
+    const bool packed=screen_.bench.rows[Benchmarks::Display].fast;
     screen_.changed.visit([&](Box b) {
-        board::presentTileRun(screen_.frame,b.x,b.y,b.w,b.h);
+        board::presentTileRun(screen_.frame,b.x,b.y,b.w,b.h,packed);
     });
     drawnMs_=elapsed;
     uint32_t cost=micros()-start;
@@ -62,34 +63,73 @@ void RadarApp::refresh(bool controls, bool hintOnly) {
 }
 
 void RadarApp::showTest() {
-    screen_.testPattern(target_,ESP.getFreeHeap(),ESP.getFreePsram(),closePair_);
+    if (comparing_) screen_.benchmarkPanel();
+    else screen_.testPattern(target_,ESP.getFreeHeap(),ESP.getFreePsram(),closePair_);
     board::present(screen_.frame,0,Height);
 }
 
-void RadarApp::testTap(int x,int y) {
-    if (SpeakerButton.contains(x,y)) {
-        board::testSpeaker();
-    } else if (Weather::hasAssembly() && (WxCppButton.contains(x,y) || WxAsmButton.contains(x,y))) {
-        const auto requested=WxAsmButton.contains(x,y)?WxRenderer::Hybrid:WxRenderer::Cpp;
-        auto& bench=screen_.wxBench;
+void RadarApp::runBenchmark(Benchmarks::Test test,bool fast) {
+    if (!Weather::hasAssembly()) return;
+    auto& bench=screen_.bench;
+    const auto now=[](){return uint32_t(micros());};
+    const bool display=test==Benchmarks::Display;
+    if (display) {
+        bench.compareDisplay(fast,screen_.frame,now,board::checkTransfer,board::presentTileRun);
+    } else {
         Color* scratch=allocateFrame();
-        bench.compare(requested,screen_.map,screen_.frame,scratch,[](){return uint32_t(micros());});
+        bench.compare(test,fast,screen_.map,screen_.frame,scratch,now);
         if (scratch) heap_caps_free(scratch);
-        if (bench.status==WxBenchmark::Status::Matched) {
-            Serial.printf("[wx-bench] runs=%d cpp_us=%lu asm_us=%lu pixels=match selected=%s\n",
-                bench.Runs,(unsigned long)bench.cppUs,(unsigned long)bench.hybridUs,
-                bench.selected==WxRenderer::Hybrid?"ASM":"C++");
-        } else {
-            Serial.printf("[wx-bench] error=%s selected=C++\n",
-                bench.status==WxBenchmark::Status::Mismatch?"pixel-mismatch":"low-psram");
+    }
+    constexpr const char* names[]={"wx","gfx","text","display"};
+    const auto& result=bench.rows[test];
+    if (result.status==Benchmarks::Status::Matched) {
+        if (display)
+            Serial.printf("[display-bench] runs=%d standard_us=%lu packed_us=%lu bytes=match selected=%s\n",
+                bench.Runs,(unsigned long)result.baseUs,(unsigned long)result.fastUs,result.fast?"packed":"standard");
+        else
+            Serial.printf("[%s-bench] runs=%d cpp_us=%lu asm_us=%lu pixels=match selected=%s\n",
+                names[test],bench.Runs,(unsigned long)result.baseUs,(unsigned long)result.fastUs,result.fast?"ASM":"C++");
+    } else {
+        Serial.printf("[%s-bench] error=%s selected=%s\n",names[test],
+            result.status==Benchmarks::Status::NoMemory?"low-psram":display?"byte-mismatch":"draw-mismatch",
+            display?"standard":"C++");
+    }
+    showTest();
+}
+
+void RadarApp::testTap(int x,int y) {
+    if (comparing_) {
+        if (TouchButton.contains(x,y)) {
+            comparing_=false;
+            showTest();
+            return;
         }
+        for (int i=0;i<Benchmarks::Count;++i) {
+            const bool fast=benchChoice(i,true).contains(x,y);
+            if (fast || benchChoice(i,false).contains(x,y)) {
+                runBenchmark(Benchmarks::Test(i),fast);
+                return;
+            }
+        }
+        if (!ResumeButton.contains(x,y)) return;
+    } else if (BenchButton.contains(x,y)) {
+        comparing_=true;
         showTest();
-    } else if (BackButton.contains(x,y) || PairButton.contains(x,y)) {
-        if (PairButton.contains(x,y)) {
+        return;
+    } else if (SpeakerButton.contains(x,y)) {
+        board::testSpeaker();
+        return;
+    } else if (WxCppButton.contains(x,y) || WxAsmButton.contains(x,y)) {
+        runBenchmark(Benchmarks::WeatherScan,WxAsmButton.contains(x,y));
+        return;
+    }
+    if (comparing_ || BackButton.contains(x,y) || PairButton.contains(x,y)) {
+        if (!comparing_ && PairButton.contains(x,y)) {
             closePair_=!closePair_;
             ui_.reset(closePair_);
             Serial.println(closePair_?"[test] 20 px pair":"[test] Normal traffic");
         }
+        comparing_=false;
         target_=-1;
         ignoreContact_=true;
         refresh(true);
@@ -129,13 +169,16 @@ void RadarApp::logStats(uint32_t now) {
             frames_?0.001f*totalFrameUs_/frames_:0.f,0.001f*maxFrameUs_);
     } else if (frames_) {
         const Flight* f=ui_.selected<0?nullptr:&ui_.traffic.flights[ui_.selected];
-        Serial.printf("[atc] time=%lu ms flight=%s hdg=%d alt=%d spd=%d fps=%.1f draw+send=%.1f ms max=%.1f ms heap=%lu psram=%lu wx=%s renderer=%s paint=%.2f ms send=%.2f ms\n",
+        const auto& modes=screen_.bench.rows;
+        Serial.printf("[atc] time=%lu ms flight=%s hdg=%d alt=%d spd=%d fps=%.1f draw+send=%.1f ms max=%.1f ms heap=%lu psram=%lu wx=%s renderer=%s paint=%.2f ms send=%.2f ms gfx=%s text=%s tx=%s\n",
             (unsigned long)drawnMs_,f?f->callsign:"none",f?f->heading():0,f?f->altitudeFt:0,f?f->speedKt:0,
             1000.0f*frames_/interval,0.001f*totalFrameUs_/frames_,0.001f*maxFrameUs_,
             (unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram(),
             !ui_.weather?"off":ui_.weatherAhead?"+30s":"live",
-            screen_.wxBench.selected==WxRenderer::Hybrid?"ASM":"C++",
-            0.001f*paintUs_/frames_,0.001f*(totalFrameUs_-paintUs_)/frames_);
+            modes[Benchmarks::WeatherScan].fast?"ASM":"C++",
+            0.001f*paintUs_/frames_,0.001f*(totalFrameUs_-paintUs_)/frames_,
+            modes[Benchmarks::Graphics].fast?"ASM":"C++",modes[Benchmarks::Text].fast?"ASM":"C++",
+            modes[Benchmarks::Display].fast?"packed":"standard");
         if (ui_.inShift()) {
             const auto& s=ui_.shift;
             const int busy=s.occupant();
