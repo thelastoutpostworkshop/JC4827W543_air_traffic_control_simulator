@@ -40,8 +40,8 @@ void RadarApp::begin() {
     // Home builds its own sky cache. Defer the first radar map until play.
     refresh(true);
     board::startIntro();
-    lastMs_=statsMs_=millis();
-    frames_=maxFrameUs_=totalFrameUs_=0;
+    lastMs_=millis();
+    resetStats(lastMs_);
     nextFrameUs_=micros()+FrameUs;
     ready_=true;
     Serial.println("[atc] Tower online. Select an airport and shift, or tap Practice for drills.");
@@ -50,6 +50,7 @@ void RadarApp::begin() {
 void RadarApp::refresh(bool controls, bool hintOnly) {
     const uint32_t start=micros(), elapsed=ui_.elapsed();
     screen_.paint(ui_,elapsed/1000!=drawnMs_/1000,controls,hintOnly);
+    paintUs_+=micros()-start;
     screen_.changed.visit([&](Box b) {
         board::presentTileRun(screen_.frame,b.x,b.y,b.w,b.h);
     });
@@ -68,6 +69,21 @@ void RadarApp::showTest() {
 void RadarApp::testTap(int x,int y) {
     if (SpeakerButton.contains(x,y)) {
         board::testSpeaker();
+    } else if (Weather::hasAssembly() && (WxCppButton.contains(x,y) || WxAsmButton.contains(x,y))) {
+        const auto requested=WxAsmButton.contains(x,y)?WxRenderer::Hybrid:WxRenderer::Cpp;
+        auto& bench=screen_.wxBench;
+        Color* scratch=allocateFrame();
+        bench.compare(requested,screen_.map,screen_.frame,scratch,[](){return uint32_t(micros());});
+        if (scratch) heap_caps_free(scratch);
+        if (bench.status==WxBenchmark::Status::Matched) {
+            Serial.printf("[wx-bench] runs=%d cpp_us=%lu asm_us=%lu pixels=match selected=%s\n",
+                bench.Runs,(unsigned long)bench.cppUs,(unsigned long)bench.hybridUs,
+                bench.selected==WxRenderer::Hybrid?"ASM":"C++");
+        } else {
+            Serial.printf("[wx-bench] error=%s selected=C++\n",
+                bench.status==WxBenchmark::Status::Mismatch?"pixel-mismatch":"low-psram");
+        }
+        showTest();
     } else if (BackButton.contains(x,y) || PairButton.contains(x,y)) {
         if (PairButton.contains(x,y)) {
             closePair_=!closePair_;
@@ -77,8 +93,8 @@ void RadarApp::testTap(int x,int y) {
         target_=-1;
         ignoreContact_=true;
         refresh(true);
-        lastMs_=statsMs_=millis();
-        frames_=maxFrameUs_=totalFrameUs_=0;
+        lastMs_=millis();
+        resetStats(lastMs_);
         nextFrameUs_=micros()+FrameUs;
         Serial.println("[test] Back to radar");
     } else if (target_<5) {
@@ -95,6 +111,11 @@ void RadarApp::testTap(int x,int y) {
     }
 }
 
+void RadarApp::resetStats(uint32_t now) {
+    statsMs_=now;
+    frames_=totalFrameUs_=maxFrameUs_=paintUs_=0;
+}
+
 void RadarApp::logStats(uint32_t now) {
     const uint32_t interval=now-statsMs_;
     if (interval<3000) return;
@@ -108,11 +129,13 @@ void RadarApp::logStats(uint32_t now) {
             frames_?0.001f*totalFrameUs_/frames_:0.f,0.001f*maxFrameUs_);
     } else if (frames_) {
         const Flight* f=ui_.selected<0?nullptr:&ui_.traffic.flights[ui_.selected];
-        Serial.printf("[atc] time=%lu ms flight=%s hdg=%d alt=%d spd=%d fps=%.1f draw+send=%.1f ms max=%.1f ms heap=%lu psram=%lu wx=%s\n",
+        Serial.printf("[atc] time=%lu ms flight=%s hdg=%d alt=%d spd=%d fps=%.1f draw+send=%.1f ms max=%.1f ms heap=%lu psram=%lu wx=%s renderer=%s paint=%.2f ms send=%.2f ms\n",
             (unsigned long)drawnMs_,f?f->callsign:"none",f?f->heading():0,f?f->altitudeFt:0,f?f->speedKt:0,
             1000.0f*frames_/interval,0.001f*totalFrameUs_/frames_,0.001f*maxFrameUs_,
             (unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram(),
-            !ui_.weather?"off":ui_.weatherAhead?"+30s":"live");
+            !ui_.weather?"off":ui_.weatherAhead?"+30s":"live",
+            screen_.wxBench.selected==WxRenderer::Hybrid?"ASM":"C++",
+            0.001f*paintUs_/frames_,0.001f*(totalFrameUs_-paintUs_)/frames_);
         if (ui_.inShift()) {
             const auto& s=ui_.shift;
             const int busy=s.occupant();
@@ -138,8 +161,7 @@ void RadarApp::logStats(uint32_t now) {
                 a.callsign,a.phase(),a.secondsLeft(),d.callsign,d.phase(),d.secondsLeft());
         }
     }
-    statsMs_=now;
-    frames_=totalFrameUs_=maxFrameUs_=0;
+    resetStats(now);
 }
 
 void RadarApp::update() {
@@ -206,8 +228,8 @@ void RadarApp::update() {
                 if (action==Action::Drill || action==Action::Playback) {
                     // Changing the airport can rebuild the cached map. The
                     // first clearance window starts when the radar is visible.
-                    lastMs_=statsMs_=millis();
-                    frames_=maxFrameUs_=totalFrameUs_=0;
+                    lastMs_=millis();
+                    resetStats(lastMs_);
                     nextFrameUs_=micros()+FrameUs;
                 }
             }

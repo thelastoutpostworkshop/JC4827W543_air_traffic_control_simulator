@@ -11,6 +11,69 @@ namespace {
 using Pixels=std::vector<Color>;
 constexpr int First=Width*MapTop, End=Width*MapBottom;
 
+// Desktop uses the portable model of the Xtensa pair loop. Compare every
+// pixel, including the surrounding map on odd and one-pixel tile runs.
+void compareRenderers() {
+    Pixels map(Width*Height);
+    for (unsigned i=0;i<map.size();++i) map[i]=Color(i*40507u);
+    Pixels cpp=map,hybrid=map;
+    Weather w;
+    Damage restore;
+    for (int scenario=0;scenario<4;++scenario) {
+        for (uint32_t time=0;time<260000;time+=2741) {
+            w.update(time,true,restore,scenario);
+            auto compare=[&](Box b) {
+                w.compose(cpp.data(),b);
+                w.compose(hybrid.data(),b,WxRenderer::Hybrid);
+                assert(cpp==hybrid);
+            };
+            compare({0,0,Width,Height});
+            compare({1,31,477,187});
+            compare({97,91,1,70});
+            compare({98,108,5,4});
+            restore.visit(compare);
+            restore=Damage{};
+        }
+    }
+    w.update(0,false,restore);
+    hybrid=map;
+    w.compose(hybrid.data(),{0,0,Width,Height},WxRenderer::Hybrid);
+    assert(hybrid==map);
+}
+
+void benchmarkControls() {
+    Pixels map(Width*Height,rgb(0x294261)),frame(map.size()),scratch(map.size());
+    WxBenchmark bench;
+    using Status=WxBenchmark::Status;
+    assert(bench.status==Status::Idle && bench.selected==WxRenderer::Cpp);
+    // Simulate timer wrap and a slow warm-up. Each measured pass costs 17 us.
+    static unsigned ticks;
+    auto now=[]() -> uint32_t {
+        const auto i=ticks++;
+        return i<4?i*1000:0xfffffff8u+(i-4)*17;
+    };
+    for (auto mode:{WxRenderer::Hybrid,WxRenderer::Cpp}) {
+        ticks=0;
+        bench.compare(mode,map.data(),frame.data(),scratch.data(),now);
+        assert(ticks==4*(bench.Runs+1));
+        assert(bench.status==Status::Matched && bench.selected==mode);
+        assert(bench.cppUs==17 && bench.hybridUs==17 && frame==scratch && frame!=map);
+    }
+    assert(map==Pixels(map.size(),rgb(0x294261)));
+    bench.selected=WxRenderer::Hybrid;
+    bench.compare(WxRenderer::Hybrid,map.data(),frame.data(),nullptr,now);
+    assert(bench.status==Status::NoMemory && bench.selected==WxRenderer::Cpp);
+    // Inject a changed pixel after the first pass to test the C++ fallback.
+    static Color* damaged;
+    damaged=scratch.data();
+    ticks=0;
+    bench.compare(WxRenderer::Hybrid,map.data(),frame.data(),scratch.data(),[]() -> uint32_t {
+        if (++ticks==2) damaged[0]^=1;
+        return ticks;
+    });
+    assert(bench.status==Status::Mismatch && bench.selected==WxRenderer::Cpp);
+}
+
 void stormCores() {
     Weather w;
     Damage restore;
@@ -86,12 +149,16 @@ Pixels withoutWeather(Controls ui,const Pixels& wet) {
 } // namespace
 
 void testWeather() {
+    compareRenderers();
+    benchmarkControls();
     stormCores();
     runwayCoverage();
     Controls ui;
     Pixels frame(Width*Height),map(Width*Height),panel(Width*Height);
     Screen screen{frame.data(),map.data()};
     screen.begin();
+    // Exercise hybrid partial redraws against fresh C++ reference frames.
+    screen.wxBench.selected=WxRenderer::Hybrid;
     uint32_t previous=0;
     auto draw=[&](bool bar) {
         screen.paint(ui,ui.elapsed()/1000!=previous/1000,bar);

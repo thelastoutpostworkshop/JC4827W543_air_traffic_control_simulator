@@ -219,6 +219,18 @@ Hold the **speaker area** at the upper left for 1.5 seconds. Opening diagnostics
 
 For the touchscreen check, tap the five cyan targets in order, starting at the upper left and finishing in the centre. **Test speaker** plays a longer two-note chime. Choose **Back to radar** to resume the current exercise.
 
+## Compare C++ and assembly weather rendering
+
+1. On the ESP32-S3, open **Practice** and hold the speaker area for 1.5 seconds. Traffic pauses.
+2. Tap **WX C++** or **WX ASM**. Either button benchmarks both renderers and selects the one you tapped if the images match. The cyan outline shows the active choice. A lower time in microseconds per scan is faster.
+3. Choose **Back to radar**. The choice applies to live and forecast weather across exercises until you change it or restart the board. Every boot starts in C++.
+
+The comparison uses the cached airport map and three fixed Port Alder storm snapshots at 0, 30 and 60 seconds. After a warm-up, each renderer draws six full weather overlays. The order and destination buffers swap for the second pass over each snapshot. The timer excludes copying the map, checking pixels and sending the screen. A pixel mismatch or insufficient temporary PSRAM leaves C++ active.
+
+At 115200 baud, `[wx-bench]` reports the average `cpp_us` and `asm_us`, pixel check and selected renderer. For gameplay, compare the same exercise with weather enabled. The `[atc]` log shows the selected renderer, average screen painting time (`paint`), average tile copying and display time (`send`) and FPS. Gameplay redraws only changed tiles and targets 30 FPS, so a faster weather scan can leave FPS unchanged.
+
+The [Xtensa routine](src/graphics/WeatherPairs.S) interpolates storm intensity and blends RGB565 pixels in pairs. C++ handles the fade behind the compass and any unpaired edge pixels. The flight model, hazard checks and storm data are shared.
+
 ## Check the speaker
 
 The 160 ms selection cue and 600 ms speaker check use 48 kHz, 16-bit stereo I2S, with the same signal in both channels. They use BCLK 42, WS 2 and data 41. Unmute before testing. The serial log's `[radio]` entries identify the speaking pilot, caption, volume, mute state, queued calls and cumulative count of I2S blocks with nonzero samples.
@@ -254,7 +266,7 @@ The tests compare timed flight commands and a hold, takeoff and landing sequence
 
 The conflict tests compare the airborne forecast against actual motion in 25 ms steps and exercise the muted controls, warning priority and both runway decisions. Shift tests replay all seven flights with direct and queued departures, compare full and partial redraws through both reports, and check one-tap replay, randomized clearances and an unattended shift.
 
-The weather tests compare the forecast to the future live radar with aircraft positions fixed. They check storm detection against rendered pixels, label and warning visibility, partial redraws and visibility after replay. Diversion replays exercise manual and assisted turns, the terrain floor, storm entry, separation, runway occupancy and landing at 15, 30 and 60 FPS.
+The weather tests compare the forecast to the future live radar with aircraft positions fixed. They check storm detection against rendered pixels, label and warning visibility, partial redraws and visibility after replay. Desktop tests compare a portable model of the assembly arithmetic against the original C++ renderer. The on-board comparison exercises the Xtensa instructions. Diversion replays exercise manual and assisted turns, the terrain floor, storm entry, separation, runway occupancy and landing at 15, 30 and 60 FPS.
 
 ## Regenerate the voice bank
 

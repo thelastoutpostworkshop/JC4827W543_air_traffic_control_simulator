@@ -326,7 +326,7 @@ void test(Screen screen) {
     testAlerts();
     testControls();
     for (Point target : Targets) {
-        for (Box b : {SpeakerButton,PairButton,BackButton})
+        for (Box b : {SpeakerButton,PairButton,BackButton,WxCppButton,WxAsmButton})
             assert(!b.contains(int(target.x),int(target.y),23));
     }
     std::vector<Color> baseline(Width*Height);

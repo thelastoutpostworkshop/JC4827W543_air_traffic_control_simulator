@@ -308,6 +308,25 @@ Start with a three-minute randomized shift at Port Alder. Test the traffic and s
 
 **Done when** a first-time player can start a shift, understand the report and replay a key decision, with responsive controls and clear audio throughout.
 
+### Weather renderer comparison
+
+- [x] Add [WX C++ and WX ASM](README.md#compare-c-and-assembly-weather-rendering) to diagnostics. Start in C++ and compare the same six scans before switching. Fall back to C++ if the images differ or scratch memory is unavailable.
+- [x] Compare full and clipped overlays on desktop across all four timetables. Test the timer, failed comparisons and low-memory handling. A separate simulated touchscreen check switched both ways and resumed the paused exercise.
+- [x] Verify the compiled ESP32-S3 pair routine in an Xtensa emulator. The output matched the C++ arithmetic for 20,000 test rows covering 1,498,920 pixels. This checks correctness only.
+- [x] Compile with Arduino Maker Workshop profile `atc-jc4827w543`. The build used 1,201,924 bytes of flash (91% of the application partition) and 74,640 bytes of static RAM (22%).
+- [x] Uploaded `atc-jc4827w543` to the ESP32-S3 on COM8 on 21 December 2026. The flash hash verified. Serial output confirmed both renderer selections. All four `[wx-bench]` comparisons matched pixel for pixel.
+- [x] Measured 24 timed full weather scans per renderer. Across the four six-scan batches, C++ averaged 6.737 ms and the hybrid averaged 2.962 ms (56.0% less time). The timer excludes map copies, pixel checks and display transfer.
+- [x] Compared the same opening sequences with live weather and no orders. Mayday covers the first five reporting windows (about 15 seconds) per renderer, ending before the drill stopped. Lake Haven night covers the first two windows (6 seconds) per renderer.
+
+| Scenario | Renderer | Mean FPS | Paint (ms) | Send (ms) | Draw + send (ms) | Peak (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Mayday | C++ | 27.36 | 17.83 | 14.25 | 32.08 | 52.3 |
+| Mayday | Hybrid | 29.04 | 15.38 | 14.11 | 29.50 | 55.0 |
+| Lake Haven night | C++ | 29.80 | 9.34 | 9.78 | 19.10 | 44.4 |
+| Lake Haven night | Hybrid | 29.80 | 8.52 | 9.78 | 18.30 | 42.4 |
+
+The table averages three-second serial reports. Peak is the longest draw and transfer in those windows. Mayday gained 1.68 FPS on average, but the slowest frame still reached 55 ms. A separate hybrid window near 40 seconds in Lake Haven night dropped to 22 FPS with a 68 ms peak. There was no matching C++ window at that time.
+
 ## First shift test case
 
 These are starting values for gameplay tuning. One operation occupies the runway for 16 simulated seconds. A hold adds 25 seconds to an arrival. The low-fuel flight cannot hold.

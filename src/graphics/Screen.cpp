@@ -670,7 +670,7 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
             int at=y*Width+b.x;
             memcpy(frame+at,map+at,b.w*sizeof(Color));
         }
-        weather.compose(frame,b);
+        weather.compose(frame,b,wxBench.selected);
     });
     changed=previous;
     previous=Damage{};
@@ -766,6 +766,24 @@ void Screen::testPattern(int target, uint32_t heap, uint32_t psram, bool closePa
     auto centerText=[&](int y,const char* s,Color c) {
         g.text((Width-g.measure(s,Font::Bold))/2,y,s,Font::Bold,c);
     };
+    using Status=WxBenchmark::Status;
+    auto renderer=[&](Box b,WxRenderer mode,const char* name,uint32_t us) {
+        const bool active=mode==wxBench.selected;
+        const bool available=Weather::hasAssembly();
+        g.roundRect(b,8,active?cyan:edge);
+        g.roundRect({b.x+2,b.y+2,b.w-4,b.h-4},6,active?rgb(0x104658):rgb(0x142d40));
+        const char* detail=available?"Tap to compare":"ESP32-S3 only";
+        if (wxBench.status==Status::Matched) {
+            snprintf(text,sizeof(text),"%lu us / scan",(unsigned long)us);
+            detail=text;
+        } else if (wxBench.status==Status::Mismatch) detail="Pixel mismatch";
+        else if (wxBench.status==Status::NoMemory) detail="Low PSRAM";
+        g.text(b.x+(b.w-g.measure(name,Font::Bold))/2,b.y+21,name,Font::Bold,active?cyan:white);
+        g.text(b.x+(b.w-g.measure(detail,Font::Body))/2,b.y+42,detail,Font::Body,
+               wxBench.status==Status::Mismatch || wxBench.status==Status::NoMemory?amber:soft);
+    };
+    renderer(WxCppButton,WxRenderer::Cpp,"WX C++",wxBench.cppUs);
+    renderer(WxAsmButton,WxRenderer::Hybrid,"WX ASM",wxBench.hybridUs);
     if (target<5) snprintf(text,sizeof(text),"Tap the cyan target  %d / 5",target+1);
     else snprintf(text,sizeof(text),"All five targets passed");
     centerText(183,text,target<5?white:green);

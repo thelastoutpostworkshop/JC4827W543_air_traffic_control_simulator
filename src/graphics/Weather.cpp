@@ -1,7 +1,14 @@
 #include "Weather.h"
 #include "../simulation/Airfield.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstring>
+#include <iterator>
+
+#ifdef ARDUINO_ARCH_ESP32
+#include <sdkconfig.h>
+#endif
 
 namespace atc {
 namespace {
@@ -10,6 +17,7 @@ constexpr int Columns=W/2+1,Rows=H/2+1;
 constexpr uint32_t DriftMs=390;
 constexpr int Span=660;
 constexpr int Orange=7;
+constexpr int FadeRight=98,FadeBottom=109;
 
 int leftEdge(int id,uint32_t tick,int scenario) {
     constexpr int origin[]={389,127,576};
@@ -100,11 +108,12 @@ constexpr Band levels[]={
     {rgb(0xff4232),26},{rgb(0xf52348),27},{rgb(0xcb1646),28},{rgb(0xff5461),28}
 };
 
-Color blend(Color base,Band band,int x,int y) {
+// Keep the reference loop free of per-pixel calls under Arduino's -Os.
+[[gnu::always_inline]] inline Color blend(Color base,Band band,int x,int y) {
     int a=band.alpha;
     // Fade behind the compass and scale without cutting a rectangular
     // hole out of a storm as it leaves the northwest corner.
-    if (x<98 && y<109) {
+    if (x<FadeRight && y<FadeBottom) {
         const int edge=std::clamp(std::max(x-72,y-84),0,24);
         a=a*(8+edge)/32;
     }
@@ -112,7 +121,48 @@ Color blend(Color base,Band band,int x,int y) {
     const uint32_t g=((band.ink&0x07e0)*a+(base&0x07e0)*(32-a)+0x200)>>5;
     return Color((rb&0xf81f)|(g&0x07e0));
 }
+
+// Leave five bits between channels for the alpha multiply. Move green to
+// bits 21..26 so all three products and rounding biases fit in one word.
+constexpr uint32_t Mask=0x07e0f81f;
+constexpr uint32_t pack(Color c) { return (uint32_t(c)*0x10001u)&Mask; }
+struct PackedBand { uint32_t inverse,ink; };
+static_assert(sizeof(PackedBand)==8);
+constexpr auto packed=[] {
+    std::array<PackedBand,12> table{};
+    for (unsigned i=0;i<table.size();++i) {
+        const auto band=levels[i];
+        table[i]={uint32_t(32-band.alpha),pack(band.ink)*band.alpha+0x02008010u};
+    }
+    return table;
+}();
+
+#if defined(__XTENSA__) && defined(CONFIG_IDF_TARGET_ESP32S3)
+constexpr bool HasAssembly=true;
+extern "C" void atc_weather_pairs(Color* dst,const uint8_t* top,const uint8_t* bottom,
+                                  int pairs,int bias,const PackedBand* bands);
+#else
+constexpr bool HasAssembly=false;
+// Portable model for desktop parity tests. The device links WeatherPairs.S.
+void atc_weather_pairs(Color* dst,const uint8_t* top,const uint8_t* bottom,
+                       int pairs,int bias,const PackedBand* bands) {
+    int left=top[0]+bottom[0];
+    for (int i=0;i<pairs;++i) {
+        const int right=top[i+1]+bottom[i+1];
+        for (int k=0;k<2;++k,++dst) {
+            const int n=(k?(left+right)/4:left/2)+bias;
+            if (n<0) continue;
+            const auto& band=bands[std::min(11,(n*137)>>11)];
+            const uint32_t out=((pack(*dst)*band.inverse+band.ink)>>5)&Mask;
+            *dst=Color(out|(out>>16));
+        }
+        left=right;
+    }
+}
+#endif
 } // namespace
+
+bool Weather::hasAssembly() { return HasAssembly; }
 
 uint32_t Weather::scanTick(int id,uint32_t time) {
     // Stagger the scans to avoid refreshing all three regions at once.
@@ -177,7 +227,7 @@ void Weather::update(uint32_t time,bool enabled,Damage& restore,int scenario) {
     sector=scenario;
 }
 
-void Weather::compose(Color* frame,Box b) const {
+void Weather::compose(Color* frame,Box b,WxRenderer renderer) const {
     if (!visible) return;
     const auto& echoes=samples();
     for (int i=0;i<Count;++i) {
@@ -188,11 +238,73 @@ void Weather::compose(Color* frame,Box b) const {
         for (int y=top;y<bottom;++y) {
             const int v=y-c.y;
             Color* row=frame+y*Width;
-            for (int x=left;x<right;++x) {
+            // The compass fade depends on screen coordinates. Keep it and
+            // single edge pixels in C++ even on an odd, clipped tile run.
+            const auto drawPixel=[&](int x) __attribute__((always_inline)) {
                 const int index=echoes.level(i,x-c.x,v,c.growth);
                 if (index>=0) row[x]=blend(row[x],levels[index],x,y);
+            };
+            int end=right;
+            if (renderer==WxRenderer::Hybrid) {
+                int first=y<FadeBottom?std::max(left,FadeRight):left;
+                first+=(first-c.x)&1;
+                if (first+1<right) {
+                    const int col=(first-c.x)/2,pairs=(right-first)/2;
+                    const auto& grid=echoes.data[i];
+                    atc_weather_pairs(row+first,grid[v/2]+col,grid[(v+1)/2]+col,
+                                      pairs,c.growth-18,packed.data());
+                    if (first+2*pairs<right) drawPixel(right-1);
+                    end=first;
+                }
             }
+            for (int x=left;x<end;++x) drawPixel(x);
         }
     }
+}
+
+void WxBenchmark::compare(WxRenderer requested,const Color* map,Color* frame,Color* scratch,
+                          uint32_t (*clockUs)()) {
+    selected=WxRenderer::Cpp;
+    cppUs=hybridUs=0;
+    if (!scratch) {
+        status=Status::NoMemory;
+        return;
+    }
+    constexpr size_t bytes=Width*Height*sizeof(Color);
+    constexpr uint32_t times[]={0,30000,60000};
+    static_assert(Runs==2*std::size(times));
+    Weather scene;
+    Damage unused;
+    // Discard one warm-up pair. Swap both order and PSRAM buffers for each
+    // snapshot on its second pass. Leave the live weather cache untouched.
+    for (int i=0;i<=Runs;++i) {
+        scene.update(times[i%std::size(times)],true,unused);
+        auto render=[&](WxRenderer mode,Color* dst) {
+            std::memcpy(dst,map,bytes);
+            const uint32_t start=clockUs();
+            scene.compose(dst,{0,MapTop,Width,MapBottom-MapTop},mode);
+            return clockUs()-start;
+        };
+        uint32_t cpp,hybrid;
+        if (i%2==0) {
+            hybrid=render(WxRenderer::Hybrid,scratch);
+            cpp=render(WxRenderer::Cpp,frame);
+        } else {
+            cpp=render(WxRenderer::Cpp,scratch);
+            hybrid=render(WxRenderer::Hybrid,frame);
+        }
+        if (std::memcmp(frame,scratch,bytes)!=0) {
+            status=Status::Mismatch;
+            return;
+        }
+        if (i>0) {
+            cppUs+=cpp;
+            hybridUs+=hybrid;
+        }
+    }
+    cppUs/=Runs;
+    hybridUs/=Runs;
+    status=Status::Matched;
+    selected=requested;
 }
 } // namespace atc
