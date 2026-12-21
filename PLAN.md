@@ -337,7 +337,8 @@ The table averages three-second serial reports. Peak is the longest draw and tra
 - [x] Record all four paired benchmarks. Every drawing comparison matched the reference pixels and redraw tiles. Every display comparison matched the expected high-byte-first RGB565 bytes.
 - [x] Compare Mayday with only the display setting changed, then compare the baseline with all four optimizations enabled.
 - [x] Enable ASM for weather, graphics and text and Packed for transfers before the first ESP32-S3 frame. Check the startup choices and independent fallbacks on desktop and compile `atc-jc4827w543`.
-- [ ] Verify a cold boot on the board before opening diagnostics. The first radar report should show `renderer=ASM`, `gfx=ASM`, `text=ASM` and `tx=packed`.
+- [x] After a USB reset, verify the first radar report before opening diagnostics. It showed `renderer=ASM`, `gfx=ASM`, `text=ASM` and `tx=packed`.
+- [ ] Confirm the same defaults after a full power cycle.
 - [ ] Isolate the graphics and text settings in separate Mayday runs to measure their individual effect on live frame times.
 
 **On-board benchmarks** averaged the reported six-pass batches after warm-up. Each row measures a different workload. The display test includes sending five tile runs over QSPI.
@@ -366,10 +367,32 @@ Packed transfers alone saved 4.86 ms per frame. Switching all four paths saved 8
 - [x] Check the selected `atc-jc4827w543` profile for `PSRAM=opi`. The previous board startup reported 8 MiB of PSRAM.
 - [x] Verify desktop redraws, single-pixel differences, clipped weather, overlapping storms, hidden weather and low-memory fallback. Exercise the menu and resume path on a simulated display. Run the desktop suite with address and undefined behaviour sanitizers.
 - [x] Test the Xtensa objects from the Arduino build in an emulator. All 49,158 tile comparisons passed. Both weather routines matched the reference for 39,312 rows each.
-- [ ] On the board, check the first radar report for `tiles=ASM` and `restore=combined`. Verify the diagnostics screen and the full redraw when returning to the radar.
-- [ ] Capture `[tile-bench]` and `[restore-bench]` on hardware. Check for 11 of 54 tiles in the synthetic test and matched weather pixels. Compare `paint`, `send`, `max` and FPS in the same drill with one option changed at a time.
+- [x] Upload `84f0fbc` using `atc-jc4827w543` on COM8 on 21 December 2026. The flash hash verified. The board detected 8 MiB of PSRAM and the first radar report showed `tiles=ASM` and `restore=combined`. The tester reported no visual issues on returning from diagnostics.
+- [x] Capture three sets of `[tile-bench]` and `[restore-bench]` results. Both smart modes selected the expected 11 of 54 tiles in every set. Combined restoration matched the reference pixels in all three sets.
+- [x] Compare the default settings with each of Send all, Smart C++ and Separate in the same Mayday drill.
 
-Desktop replays covered the first 15 seconds at 30 frames per second with no orders. The outgoing tile set matched a pixel-by-pixel comparison and the reconstructed display matched every frame. These counts measure transfer volume. Board timings remain unmeasured for these paths.
+**COM8 benchmarks** averaged three batches of six timed passes per choice, after warm-up. Display tests used packed transfers. Map restoration used the ASM weather renderer.
+
+| Workload | Mode | Mean time (ms) |
+| --- | --- | ---: |
+| Synthetic tile transfers | Send all | 3.153 |
+| Synthetic tile transfers | Smart C++ | 2.403 |
+| Synthetic tile transfers | Smart ASM | 2.175 |
+| Map and weather | Separate | 11.112 |
+| Map and weather | Combined | 10.158 |
+
+**Mayday on the board** used live weather, ASM graphics and text, packed transfers and no orders. Each row covers one run with five three-second reports, ending before the 16-second timeout. Peak is the longest draw and transfer in the run. The tile counts sum all five reports.
+
+| Tiles | Map and weather | Sent / queued | Mean FPS | Paint (ms) | Send (ms) | Draw + send (ms) | Peak (ms) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Send all | Combined | 69,634 / 69,634 | 29.96 | 14.15 | 9.40 | 23.56 | 41.7 |
+| Smart C++ | Combined | 13,077 / 68,941 | 29.94 | 14.26 | 5.82 | 20.10 | 33.8 |
+| Smart ASM | Separate | 13,113 / 68,941 | 29.94 | 14.68 | 5.17 | 19.86 | 32.7 |
+| Smart ASM | Combined | 13,204 / 69,402 | 29.96 | 14.27 | 5.19 | 19.44 | 32.0 |
+
+With Combined selected, Smart ASM skipped 81.0% of queued tiles and reduced mean send time by 44.9% versus Send all and 11.0% versus Smart C++. With Smart ASM selected, Combined reduced mean paint time by 0.41 ms versus Separate. The peak draw and transfer stayed below 33.3 ms in both Smart ASM runs.
+
+Desktop replays covered the first 15 seconds at 30 frames per second with no orders. The outgoing tile set matched a pixel-by-pixel comparison and the reconstructed display matched every frame. These counts measure transfer volume. The hardware timings above come from the separate COM8 runs.
 
 | Desktop scenario | Queued tiles | Tiles sent | Skipped |
 | --- | ---: | ---: | ---: |
