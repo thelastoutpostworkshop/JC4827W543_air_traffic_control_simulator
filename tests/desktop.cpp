@@ -334,7 +334,8 @@ void test(Screen screen) {
     std::vector<Color> baseline(Width*Height);
     std::vector<Color> panel(Width*Height);
     Screen reference{baseline.data(),screen.map};
-    for (auto& row:screen.bench.rows) row.fast=true;
+    for (const auto& row:screen.bench.rows) assert(row.fast==Weather::hasAssembly());
+    screen.bench=Benchmarks{true};
     Controls ui;
     auto checkFrame=[&](bool header,bool footer,bool hintOnly=false) {
         screen.paint(ui,header,footer,hintOnly);

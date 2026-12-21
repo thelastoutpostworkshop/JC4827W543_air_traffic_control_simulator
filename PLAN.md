@@ -310,7 +310,7 @@ Start with a three-minute randomized shift at Port Alder. Test the traffic and s
 
 ### Weather renderer comparison
 
-- [x] Add [WX C++ and WX ASM](README.md#compare-c-and-assembly-weather-rendering) to diagnostics. Start in C++ and compare the same six scans before switching. Fall back to C++ if the images differ or scratch memory is unavailable.
+- [x] Add [WX C++ and WX ASM](README.md#compare-c-and-assembly-weather-rendering) to diagnostics. Compare the same six scans before switching. Fall back to C++ if the images differ or scratch memory is unavailable.
 - [x] Compare full and clipped overlays on desktop across all four timetables. Test the timer, failed comparisons and low-memory handling. A separate simulated touchscreen check switched both ways and resumed the paused exercise.
 - [x] Verify the compiled ESP32-S3 pair routine in an Xtensa emulator. The output matched the C++ arithmetic for 20,000 test rows covering 1,498,920 pixels. This checks correctness only.
 - [x] Compile with Arduino Maker Workshop profile `atc-jc4827w543`. The build used 1,201,924 bytes of flash (91% of the application partition) and 74,640 bytes of static RAM (22%).
@@ -329,13 +329,15 @@ The table averages three-second serial reports. Peak is the longest draw and tra
 
 ### Graphics, text and display benchmarks
 
-- [x] Add [independent benchmark controls](README.md#compare-graphics-text-and-display-transfers) for weather, RGB565 primitives, text and QSPI transfers. Keep C++ and standard transfers as the startup defaults.
+- [x] Add [independent benchmark controls](README.md#compare-graphics-text-and-display-transfers) for weather, RGB565 primitives, text and QSPI transfers.
 - [x] Check clipping, font coverage, scaled text, changed tiles and packed display bytes in the desktop tests. Run the suite with address and undefined behaviour sanitizers.
 - [x] Compare the compiled Xtensa routines against reference output in an emulator for 962 fills, 50,000 glyph rows and every even pixel count through a 480 × 16 strip.
 - [x] On 21 December 2026, upload `e988ade` with profile `atc-jc4827w543` to the ESP32-S3 on COM8. The flash hash verified and the simulator started with 8 MiB PSRAM, GT911 touch and a 480 × 272 NV3041A panel at 32 MHz.
 - [x] Check the physical display. The tester reported good colours and edges and no visual problems.
 - [x] Record all four paired benchmarks. Every drawing comparison matched the reference pixels and redraw tiles. Every display comparison matched the expected high-byte-first RGB565 bytes.
 - [x] Compare Mayday with only the display setting changed, then compare the baseline with all four optimizations enabled.
+- [x] Enable ASM for weather, graphics and text and Packed for transfers before the first ESP32-S3 frame. Check the startup choices and independent fallbacks on desktop and compile `atc-jc4827w543`.
+- [ ] Verify a cold boot on the board before opening diagnostics. The first radar report should show `renderer=ASM`, `gfx=ASM`, `text=ASM` and `tx=packed`.
 - [ ] Isolate the graphics and text settings in separate Mayday runs to measure their individual effect on live frame times.
 
 **On-board benchmarks** averaged the reported six-pass batches after warm-up. Each row measures a different workload. The display test includes sending five tile runs over QSPI.

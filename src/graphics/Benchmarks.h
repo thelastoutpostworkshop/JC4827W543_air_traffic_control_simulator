@@ -18,6 +18,10 @@ struct Benchmarks {
     using Check=bool (*)(const Color*,int,int,int,int);
     using Send=void (*)(const Color*,int,int,int,int,bool);
 
+    explicit Benchmarks(bool optimized=false) {
+        for (auto& row:rows) row.fast=optimized;
+    }
+
     CanvasModes modes() const { return {rows[Graphics].fast,rows[Text].fast}; }
     // Only while paused. Both destination frames are separate from the map.
     void compare(Test test,bool fast,const Color* map,Color* frame,Color* scratch,Clock now);

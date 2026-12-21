@@ -81,9 +81,11 @@ void transferPacking() {
 }
 
 void comparisons() {
-    Benchmarks suite;
+    Benchmarks suite{true};
     Pixels map(count,0x46ab),frame(count),scratch(count);
     using Status=Benchmarks::Status;
+    for (const auto& row:suite.rows)
+        assert(row.fast && row.status==Status::Idle && !row.baseUs && !row.fastUs);
     static uint32_t clock;
     auto now=[](){return clock+=17;};
     for (auto test:{Benchmarks::Graphics,Benchmarks::Text}) {
@@ -92,11 +94,12 @@ void comparisons() {
         assert(row.fast && row.status==Status::Matched && row.baseUs==17 && row.fastUs==17);
         assert(frame==scratch && frame!=map);
     }
-    assert(suite.modes().graphics && suite.modes().text && !suite.rows[Benchmarks::WeatherScan].fast);
+    assert(suite.modes().graphics && suite.modes().text);
     suite.compare(Benchmarks::Graphics,false,map.data(),frame.data(),scratch.data(),now);
     assert(!suite.modes().graphics && suite.modes().text);
     suite.compare(Benchmarks::Text,true,map.data(),frame.data(),nullptr,now);
     assert(suite.rows[Benchmarks::Text].status==Status::NoMemory && !suite.modes().text);
+    assert(!suite.modes().graphics && suite.rows[Benchmarks::WeatherScan].fast && suite.rows[Benchmarks::Display].fast);
 
     // Record sends with deliberately different costs to check timing attribution.
     static int checks,sends;

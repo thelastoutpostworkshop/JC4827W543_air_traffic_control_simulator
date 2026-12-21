@@ -16,7 +16,8 @@ struct Screen {
     uint32_t shownSkyMs=0;
     uint32_t radioRevision=0;
     Weather weather{};
-    Benchmarks bench{};
+    // All four optimized paths share the ESP32-S3 target guard.
+    Benchmarks bench{Weather::hasAssembly()};
     void begin();
     void paint(Controls& ui, bool header=true, bool controls=true, bool hintOnly=false);
     void testPattern(int target, uint32_t heap, uint32_t psram, bool closePair=false);

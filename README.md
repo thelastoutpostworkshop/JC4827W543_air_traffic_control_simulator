@@ -221,7 +221,14 @@ For the touchscreen check, tap the five cyan targets in order, starting at the u
 
 ## Compare graphics, text and display transfers
 
-From **Practice**, hold the speaker area for 1.5 seconds and tap **Benchmarks**. The exercise pauses. Each row is independent. Tap either choice to time both paths and select the one you tapped. The cyan outline identifies the active choice. Times are in microseconds per workload, so lower is faster.
+On every boot, the ESP32-S3 selects **ASM** for Weather, Graphics and Text and **Packed** for Display. These settings apply from the first frame. Benchmarks run only when requested.
+
+1. Open **Practice**.
+2. Hold the speaker area for 1.5 seconds to pause the exercise.
+3. Tap **Benchmarks**.
+4. Tap either choice in a row to time both paths and select the one you tapped.
+
+The cyan outline identifies the active choice. Times are in microseconds per workload, so lower is faster.
 
 | Row | Left | Right | Work timed per pass |
 | --- | --- | --- | --- |
@@ -230,7 +237,7 @@ From **Practice**, hold the speaker area for 1.5 seconds and tap **Benchmarks**.
 | Text | C++ | ASM | Callsigns, altitude and speed labels, a caption, a title and a scaled score |
 | Display | Standard | Packed | Copy, convert and send five tile runs over the 32 MHz QSPI bus |
 
-**Touch check** returns to the five targets. **Back to radar** resumes the exercise with your selections. Restarting the board restores all left-hand choices. For a gameplay comparison, change one row, repeat the same drill and compare the same time interval with weather in the same state.
+**Touch check** returns to the five targets. **Back to radar** resumes the exercise with your selections. Each row is independent. For a gameplay comparison, use the same drill, time interval and weather state with only one row changed.
 
 Each test discards a warm-up pair and averages six passes per choice, alternating which runs first. Drawing tests start with identical copies of the map and swap destination buffers. They compare every pixel and the changed tiles outside the timer. A mismatch or insufficient scratch memory restores the reference for that row.
 
@@ -240,9 +247,12 @@ At 115200 baud, look for `[wx-bench]`, `[gfx-bench]`, `[text-bench]` and `[displ
 
 ## Compare C++ and assembly weather rendering
 
-1. On the ESP32-S3, open **Practice** and hold the speaker area for 1.5 seconds. Traffic pauses.
-2. Tap **WX C++** or **WX ASM**. Either button benchmarks both renderers and selects the one you tapped if the images match. The cyan outline shows the active choice. A lower time in microseconds per scan is faster.
-3. Choose **Back to radar**. The choice applies to live and forecast weather across exercises until you change it or restart the board. Every boot starts in C++.
+1. Open **Practice** on the ESP32-S3.
+2. Hold the speaker area for 1.5 seconds to pause traffic.
+3. Tap **WX C++** or **WX ASM** to benchmark both renderers. The cyan outline shows the active choice.
+4. Choose **Back to radar** to resume.
+
+The choice applies to live and forecast weather across exercises until you change it or restart the board. The ESP32-S3 starts with **WX ASM** selected. A lower time in microseconds per scan is faster.
 
 The comparison uses the cached airport map and three fixed Port Alder storm snapshots at 0, 30 and 60 seconds. After a warm-up, each renderer draws six full weather overlays. The order and destination buffers swap for the second pass over each snapshot. The timer excludes copying the map, checking pixels and sending the screen. A pixel mismatch or insufficient temporary PSRAM leaves C++ active.
 
