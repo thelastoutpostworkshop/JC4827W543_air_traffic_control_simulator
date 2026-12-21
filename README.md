@@ -221,7 +221,7 @@ For the touchscreen check, tap the five cyan targets in order, starting at the u
 
 ## Compare graphics, text and display transfers
 
-On every boot, the ESP32-S3 selects **ASM** for Weather, Graphics and Text and **Packed** for Display. These settings apply from the first frame. Benchmarks run only when requested.
+On every boot, the ESP32-S3 selects **ASM** for Weather, Graphics and Text, **Packed** for Display, **Smart ASM** for Display tiles and **Combined** for Map + weather. These settings apply from the first frame. Benchmarks run only when requested.
 
 1. Open **Practice**.
 2. Hold the speaker area for 1.5 seconds to pause the exercise.
@@ -244,6 +244,22 @@ Each test discards a warm-up pair and averages six passes per choice, alternatin
 The graphics path uses [Xtensa rectangle fills](src/graphics/CanvasKernels.S) and packed RGB565 blending. Text uses an assembly loop for the four fonts and C++ blending for scaled text. The [packed display path](src/graphics/Transfer.S) swaps the two bytes of each pixel while copying to internal RAM. It skips a second conversion in the display library. The check compares staged bytes before any timed sends. The panel has no readback, so check colours, text and tile boundaries on the physical display after returning to the radar. Diagnostics always opens with the standard transfer path.
 
 At 115200 baud, look for `[wx-bench]`, `[gfx-bench]`, `[text-bench]` and `[display-bench]`. In gameplay, `[atc]` identifies the active paths with `renderer=` (weather), `gfx=`, `text=` and `tx=`. Compare average painting time (`paint`), tile copying and transfer time (`send`), peak draw and transfer time (`max`) and FPS. The 30 FPS target can hide a reduction in frame time.
+
+### Compare frame updates
+
+1. Open **Benchmarks** as described above.
+2. Tap **Frame updates**.
+3. Choose **Send all**, **Smart C++** or **Smart ASM** to time all three tile modes.
+4. Choose **Separate** or **Combined** to time both ways of restoring the map.
+5. Tap **Back to radar** to resume.
+
+**Send all** transmits every queued 16 × 16 tile. Both smart modes compare RGB565 pixels with the last image sent to the panel. They skip identical tiles and join adjacent changes into horizontal runs. [Smart ASM](src/graphics/TileCompare.S) compares two pixels per word and stops at the first difference. The history uses 255 KiB of OPI PSRAM. If allocation fails, all queued tiles are sent. The first frame and the first frame after diagnostics refresh the whole panel.
+
+The tile test changes 11 of 54 tiles in a saved copy of the diagnostics screen. The image on the panel stays steady. Timings include detection, the selected **Display** transfer path and history updates. The test checks the exact set of tiles outside the timer. A mismatch selects **Send all**.
+
+**Separate** copies the background before applying the weather overlay. **Combined** reads each covered pixel directly from the map when blending the first storm. Additional storms blend in the same order as before. With **Weather → ASM**, the [Xtensa routine](src/graphics/WeatherPairs.S) handles pixel pairs. Both choices use the selected weather renderer. This test times map restoration and blending across the radar, checks every radar pixel and falls back to **Separate** on failure.
+
+Each test warms up once and measures six passes per choice. **Renderers** returns to the first page. Changing Display or Weather clears the associated timings. The serial log reports `[tile-bench]` and `[restore-bench]`. During play, `tiles=` gives the comparison mode, `sent=` shows tiles sent versus queued in that reporting interval and `restore=` identifies the map path. The `send` time includes filtering and history updates.
 
 ## Compare C++ and assembly weather rendering
 
@@ -288,6 +304,7 @@ python tools/preview.py --close-pair
 python tools/preview.py --radio-demo out/pilots.wav
 python tools/preview.py --ms 7000 --flight ACA452 --snapshot out/arrival.png
 python tools/preview.py --flight bench --snapshot out/benchmarks.png
+python tools/preview.py --flight updates --snapshot out/updates.png
 ```
 
 Use the mouse to tap, drag and hold. Choose `--home` for the animated airport selection screen. With no arguments the preview starts in practice. The preview shares the simulation, input logic and drawing code with the board. Desktop career scores last for one session. The interactive desktop window is silent. Use `--intro-demo` for the theme or `--radio-demo` for pilot voices. Both export 48 kHz stereo WAV files. Physical touch and the developer-mode long press run on hardware. Choose `--flight check` for a static preview of the test pattern.

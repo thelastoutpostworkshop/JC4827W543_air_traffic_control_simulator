@@ -46,6 +46,7 @@ void testShiftTrack();
 void testShiftLabels();
 void testWeather();
 void testCanvas();
+void testTiles();
 void testLabelMotion();
 void testPerformance();
 void testDiversion();
@@ -311,6 +312,7 @@ void test(Screen screen) {
     testShiftLabels();
     testWeather();
     testCanvas();
+    testTiles();
     testLabelMotion();
     testPerformance();
     testDiversion();
@@ -332,20 +334,25 @@ void test(Screen screen) {
             assert(!b.contains(int(target.x),int(target.y),23));
     }
     std::vector<Color> baseline(Width*Height);
-    std::vector<Color> panel(Width*Height);
+    static std::vector<Color> panel(Width*Height);
+    std::vector<Color> saved(Width*Height);
+    TileHistory history{saved.data()};
     Screen reference{baseline.data(),screen.map};
     for (const auto& row:screen.bench.rows) assert(row.fast==Weather::hasAssembly());
+    assert(screen.bench.tiles.mode==(Weather::hasAssembly()?TileMode::Asm:TileMode::All));
     screen.bench=Benchmarks{true};
     Controls ui;
     auto checkFrame=[&](bool header,bool footer,bool hintOnly=false) {
         screen.paint(ui,header,footer,hintOnly);
-        screen.changed.visit([&](Box b) {
-            assert(b.x>=0 && b.y>=0 && b.x+b.w<=Width && b.y+b.h<=Height && b.h<=16);
-            for(int y=b.y;y<b.y+b.h;++y) {
-                int start=y*Width+b.x;
-                memcpy(panel.data()+start,screen.frame+start,b.w*sizeof(Color));
+        history.present(screen.frame,screen.changed,screen.bench.tiles.mode,true,
+                        [](const Color* frame,int x,int y,int w,int h,bool) {
+            assert(x>=0 && y>=0 && x+w<=Width && y+h<=Height && h<=16);
+            for(int row=y;row<y+h;++row) {
+                int start=row*Width+x;
+                memcpy(panel.data()+start,frame+start,w*sizeof(Color));
             }
         });
+        assert(history.valid && saved==panel && !memcmp(panel.data(),screen.frame,panel.size()*sizeof(Color)));
         reference.invalid=true;
         reference.paint(ui);
         if (panel!=baseline) {
@@ -443,6 +450,10 @@ void test(Screen screen) {
     tap(ui,275);
     checkFrame(false,true);
     for (int k=0;k<=5;++k) screen.testPattern(k,120000,7100000);
+    // Like RadarApp::showTest, these full-screen writes bypass the tile sender.
+    screen.benchmarkPanel();
+    screen.benchmarkPanel(true);
+    history.invalidate();
     std::fill(panel.begin(),panel.end(),0);
     ui.cancel();
     checkFrame(false,false);
@@ -585,7 +596,7 @@ int main(int argc,char** argv) {
     unsigned ms,previous=0; int selected,x,y;
     std::vector<unsigned char> rgb8(Width*Height*3);
     while (scanf("%u%d%d%d",&ms,&selected,&x,&y)==4) {
-        if (selected < -1 || selected>9 || ms<previous) return 1;
+        if (selected < -1 || selected>10 || ms<previous) return 1;
         // Run the same 10 ms mixer as I2S to time captions on the desktop.
         for (unsigned i=previous/10;ui.com.active() && i<ms/10;++i) {
             cue::Block block;
@@ -593,7 +604,7 @@ int main(int argc,char** argv) {
         }
         ui.advance(ms-previous);
         previous=ms;
-        if (selected==9) screen.benchmarkPanel();
+        if (selected>=9) screen.benchmarkPanel(selected==10);
         else if (selected>=FlightCount) screen.testPattern(selected-FlightCount,165888,7602176);
         else {
             if (!ui.inShift()) ui.selected=selected;

@@ -359,6 +359,24 @@ The table averages three-second serial reports. Peak is the longest draw and tra
 
 Packed transfers alone saved 4.86 ms per frame. Switching all four paths saved 8.74 ms (26.8%). The slowest optimized frame still exceeded the 33.3 ms budget at 30 FPS. Reconnecting COM8 sometimes restarted the board during testing. Check `renderer`, `gfx`, `text` and `tx` in the serial log for each run.
 
+### Tile filtering and combined weather restoration
+
+- [x] Compare each queued 16 × 16 tile against the last RGB565 pixels sent to the panel. Use an aligned 255 KiB PSRAM buffer with a fallback to all queued tiles. Refresh the full panel at startup and after diagnostics.
+- [x] Add [Frame updates](README.md#compare-frame-updates) with **Send all**, **Smart C++** and **Smart ASM**, plus **Separate** and **Combined** map restoration. Default to Smart ASM and Combined on the ESP32-S3.
+- [x] Check the selected `atc-jc4827w543` profile for `PSRAM=opi`. The previous board startup reported 8 MiB of PSRAM.
+- [x] Verify desktop redraws, single-pixel differences, clipped weather, overlapping storms, hidden weather and low-memory fallback. Exercise the menu and resume path on a simulated display. Run the desktop suite with address and undefined behaviour sanitizers.
+- [x] Test the Xtensa objects from the Arduino build in an emulator. All 49,158 tile comparisons passed. Both weather routines matched the reference for 39,312 rows each.
+- [ ] On the board, check the first radar report for `tiles=ASM` and `restore=combined`. Verify the diagnostics screen and the full redraw when returning to the radar.
+- [ ] Capture `[tile-bench]` and `[restore-bench]` on hardware. Check for 11 of 54 tiles in the synthetic test and matched weather pixels. Compare `paint`, `send`, `max` and FPS in the same drill with one option changed at a time.
+
+Desktop replays covered the first 15 seconds at 30 frames per second with no orders. The outgoing tile set matched a pixel-by-pixel comparison and the reconstructed display matched every frame. These counts measure transfer volume. Board timings remain unmeasured for these paths.
+
+| Desktop scenario | Queued tiles | Tiles sent | Skipped |
+| --- | ---: | ---: | ---: |
+| Mayday | 68,978 | 13,255 | 80.8% |
+| Practice | 39,064 | 9,500 | 75.7% |
+| Lake Haven night | 45,464 | 12,546 | 72.4% |
+
 ## First shift test case
 
 These are starting values for gameplay tuning. One operation occupies the runway for 16 simulated seconds. A hold adds 25 seconds to an arrival. The low-fuel flight cannot hold.

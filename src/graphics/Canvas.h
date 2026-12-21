@@ -22,6 +22,11 @@ struct Damage {
     static constexpr int tile=16, cols=Width/tile, bands=Height/tile;
     static_assert(cols<32 && Width%tile==0 && Height%tile==0,"Tile layout");
     uint32_t bits[bands]={};
+    unsigned count() const {
+        unsigned total=0;
+        for (uint32_t row:bits) total+=__builtin_popcount(row);
+        return total;
+    }
     void point(int x,int y) { bits[y/tile] |= 1u << (x/tile); }
     // The caller supplies clipped, non-empty bounds.
     void mark(int x0,int y0,int x1,int y1) {

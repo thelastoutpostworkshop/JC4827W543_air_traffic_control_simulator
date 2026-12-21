@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 
 #ifdef ARDUINO_ARCH_ESP32
 #include <sdkconfig.h>
@@ -139,23 +140,38 @@ constexpr auto packed=[] {
 constexpr bool HasAssembly=true;
 extern "C" void atc_weather_pairs(Color* dst,const uint8_t* top,const uint8_t* bottom,
                                   int pairs,int bias,const PackedBand* bands);
+extern "C" void atc_restore_pairs(Color* dst,const uint8_t* top,const uint8_t* bottom,
+                                  const Color* src,uint32_t params,const PackedBand* bands);
 #else
 constexpr bool HasAssembly=false;
 // Portable model for desktop parity tests. The device links WeatherPairs.S.
-void atc_weather_pairs(Color* dst,const uint8_t* top,const uint8_t* bottom,
-                       int pairs,int bias,const PackedBand* bands) {
+void blendPairs(Color* dst,const Color* src,const uint8_t* top,const uint8_t* bottom,
+                int pairs,int bias,const PackedBand* bands) {
     int left=top[0]+bottom[0];
     for (int i=0;i<pairs;++i) {
         const int right=top[i+1]+bottom[i+1];
-        for (int k=0;k<2;++k,++dst) {
+        for (int k=0;k<2;++k,++dst,++src) {
             const int n=(k?(left+right)/4:left/2)+bias;
-            if (n<0) continue;
+            if (n<0) {
+                *dst=*src;
+                continue;
+            }
             const auto& band=bands[std::min(11,(n*137)>>11)];
-            const uint32_t out=((pack(*dst)*band.inverse+band.ink)>>5)&Mask;
+            const uint32_t out=((pack(*src)*band.inverse+band.ink)>>5)&Mask;
             *dst=Color(out|(out>>16));
         }
         left=right;
     }
+}
+
+void atc_weather_pairs(Color* dst,const uint8_t* top,const uint8_t* bottom,
+                       int pairs,int bias,const PackedBand* bands) {
+    blendPairs(dst,dst,top,bottom,pairs,bias,bands);
+}
+
+void atc_restore_pairs(Color* dst,const uint8_t* top,const uint8_t* bottom,
+                       const Color* src,uint32_t params,const PackedBand* bands) {
+    blendPairs(dst,src,top,bottom,params&0xffff,int16_t(params>>16),bands);
 }
 #endif
 } // namespace
@@ -225,38 +241,115 @@ void Weather::update(uint32_t time,bool enabled,Damage& restore,int scenario) {
     sector=scenario;
 }
 
+// b is already clipped to the cell. A fused pass always writes the base
+// colour when the echo is transparent, including clipped single pixels.
+template<bool FromMap>
+void Weather::drawCell(Color* frame,const Color* base,Box b,int id,WxRenderer renderer) const {
+    const auto& echoes=samples();
+    const Cell& c=cells[id];
+    const int right=b.x+b.w;
+    for (int y=b.y;y<b.y+b.h;++y) {
+        const int v=y-c.y;
+        Color* row=frame+y*Width;
+        const Color* src=FromMap?base+y*Width:row;
+        // The compass fade and unpaired edge pixels stay in C++.
+        const auto drawPixel=[&](int x) __attribute__((always_inline)) {
+            const int index=echoes.level(id,x-c.x,v,c.growth);
+            if (index>=0) row[x]=blend(src[x],levels[index],x,y);
+            else if constexpr (FromMap) row[x]=src[x];
+        };
+        int end=right;
+        if (renderer==WxRenderer::Hybrid) {
+            int first=y<FadeBottom?std::max(b.x,FadeRight):b.x;
+            first+=(first-c.x)&1;
+            if (first+1<right) {
+                const int col=(first-c.x)/2,pairs=(right-first)/2;
+                const auto& grid=echoes.data[id];
+                const auto* top=grid[v/2]+col;
+                const auto* bottom=grid[(v+1)/2]+col;
+                if constexpr (FromMap) {
+                    // Fit the signed bias and pair count in one ABI register.
+                    const uint32_t params=(uint32_t(c.growth-18)<<16)|uint32_t(pairs);
+                    atc_restore_pairs(row+first,top,bottom,src+first,params,packed.data());
+                } else {
+                    atc_weather_pairs(row+first,top,bottom,pairs,c.growth-18,packed.data());
+                }
+                if (first+2*pairs<right) drawPixel(right-1);
+                end=first;
+            }
+        }
+        for (int x=b.x;x<end;++x) drawPixel(x);
+    }
+}
+
 void Weather::compose(Color* frame,Box b,WxRenderer renderer) const {
     if (!visible) return;
-    const auto& echoes=samples();
     for (int i=0;i<Count;++i) {
         const Cell& c=cells[i];
         const int left=std::max(c.x,b.x),right=std::min(c.x+W,b.x+b.w);
-        if (left>=right) continue;
         const int top=std::max({c.y,b.y,MapTop}),bottom=std::min({c.y+H,b.y+b.h,MapBottom});
-        for (int y=top;y<bottom;++y) {
-            const int v=y-c.y;
-            Color* row=frame+y*Width;
-            // The compass fade depends on screen coordinates. Keep it and
-            // single edge pixels in C++ even on an odd, clipped tile run.
-            const auto drawPixel=[&](int x) __attribute__((always_inline)) {
-                const int index=echoes.level(i,x-c.x,v,c.growth);
-                if (index>=0) row[x]=blend(row[x],levels[index],x,y);
-            };
-            int end=right;
-            if (renderer==WxRenderer::Hybrid) {
-                int first=y<FadeBottom?std::max(left,FadeRight):left;
-                first+=(first-c.x)&1;
-                if (first+1<right) {
-                    const int col=(first-c.x)/2,pairs=(right-first)/2;
-                    const auto& grid=echoes.data[i];
-                    atc_weather_pairs(row+first,grid[v/2]+col,grid[(v+1)/2]+col,
-                                      pairs,c.growth-18,packed.data());
-                    if (first+2*pairs<right) drawPixel(right-1);
-                    end=first;
+        if (left<right && top<bottom)
+            drawCell<false>(frame,frame,{left,top,right-left,bottom-top},i,renderer);
+    }
+}
+
+void Weather::restore(Color* frame,const Color* map,Box b,WxRenderer renderer,bool fused) const {
+    if (b.w<=0 || b.h<=0) return;
+    const int left=std::max(b.x,0),top=std::max(b.y,MapTop);
+    const int right=std::min<int64_t>(Width,int64_t(b.x)+b.w);
+    const int bottom=std::min<int64_t>(MapBottom,int64_t(b.y)+b.h);
+    if (left>=right || top>=bottom) return;
+    auto copy=[&](Box area) {
+        for (int y=area.y;y<area.y+area.h;++y) {
+            const int at=y*Width+area.x;
+            std::memcpy(frame+at,map+at,area.w*sizeof(Color));
+        }
+    };
+    if (!visible || !fused) {
+        const Box clipped{left,top,right-left,bottom-top};
+        copy(clipped);
+        if (visible) compose(frame,clipped,renderer);
+        return;
+    }
+
+    // Split only at storm boundaries. Each rectangle has the same set of
+    // cells on every row. Copy clear areas in bulk, then read the map once
+    // for the first cell and overlay any overlapping cells in scan order.
+    for (int y=top;y<bottom;) {
+        int nextY=bottom;
+        unsigned active=0;
+        for (int i=0;i<Count;++i) {
+            const Cell& c=cells[i];
+            if (c.x>=right || c.x+W<=left || c.y+H<=y) continue;
+            if (c.y>y) nextY=std::min(nextY,c.y);
+            else {
+                active|=1u<<i;
+                nextY=std::min(nextY,c.y+H);
+            }
+        }
+        for (int x=left;x<right;) {
+            int nextX=right;
+            unsigned layers=0;
+            for (int i=0;i<Count;++i) {
+                if (!(active&(1u<<i))) continue;
+                const int start=cells[i].x;
+                if (start>x) nextX=std::min(nextX,start);
+                else if (start+W>x) {
+                    layers|=1u<<i;
+                    nextX=std::min(nextX,start+W);
                 }
             }
-            for (int x=left;x<end;++x) drawPixel(x);
+            const Box area{x,y,nextX-x,nextY-y};
+            if (!layers) copy(area);
+            else {
+                const int first=__builtin_ctz(layers);
+                drawCell<true>(frame,map,area,first,renderer);
+                for (int i=first+1;i<Count;++i)
+                    if (layers&(1u<<i)) drawCell<false>(frame,frame,area,i,renderer);
+            }
+            x=nextX;
         }
+        y=nextY;
     }
 }
 } // namespace atc

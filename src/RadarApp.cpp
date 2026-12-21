@@ -8,6 +8,9 @@ namespace atc {
 namespace {
 constexpr uint32_t FrameUs=1000000/30;
 constexpr size_t BytesPerRow=Width*sizeof(Color);
+constexpr const char* tileNames[]={"all","C++","ASM"};
+
+uint32_t benchmarkClock() { return micros(); }
 
 Color* allocateFrame() {
     return static_cast<Color*>(heap_caps_aligned_alloc(16,BytesPerRow*Height,
@@ -29,6 +32,12 @@ void RadarApp::begin() {
     if (!screen_.frame || !screen_.map) {
         Serial.println("[atc] Frame allocation failed. Check OPI PSRAM in the build profile.");
         return;
+    }
+    history_.pixels=allocateFrame();
+    if (!history_.pixels) {
+        screen_.bench.tiles.mode=TileMode::All;
+        screen_.bench.tiles.status=Benchmarks::Status::NoMemory;
+        Serial.println("[tiles] No history buffer. Sending all queued tiles.");
     }
     ui_.storageOK=logbook::load(ui_.career);
     ui_.choice=ui_.career.last;
@@ -52,9 +61,10 @@ void RadarApp::refresh(bool controls, bool hintOnly) {
     screen_.paint(ui_,elapsed/1000!=drawnMs_/1000,controls,hintOnly);
     paintUs_+=micros()-start;
     const bool packed=screen_.bench.rows[Benchmarks::Display].fast;
-    screen_.changed.visit([&](Box b) {
-        board::presentTileRun(screen_.frame,b.x,b.y,b.w,b.h,packed);
-    });
+    const auto sent=history_.present(screen_.frame,screen_.changed,screen_.bench.tiles.mode,
+                                     packed,board::presentTileRun);
+    queuedTiles_+=screen_.changed.count();
+    sentTiles_+=sent.count();
     drawnMs_=elapsed;
     uint32_t cost=micros()-start;
     totalFrameUs_+=cost;
@@ -63,48 +73,97 @@ void RadarApp::refresh(bool controls, bool hintOnly) {
 }
 
 void RadarApp::showTest() {
-    if (comparing_) screen_.benchmarkPanel();
-    else screen_.testPattern(target_,ESP.getFreeHeap(),ESP.getFreePsram(),closePair_);
+    // Diagnostics bypasses the tile sender and may borrow the history buffer.
+    history_.invalidate();
+    if (page_==Diagnostics::Touch)
+        screen_.testPattern(target_,ESP.getFreeHeap(),ESP.getFreePsram(),closePair_);
+    else screen_.benchmarkPanel(page_==Diagnostics::Updates);
     board::present(screen_.frame,0,Height);
+}
+
+void RadarApp::runTileBenchmark(TileMode mode) {
+    if (!Weather::hasAssembly()) return;
+    auto& bench=screen_.bench;
+    bench.compareTiles(mode,screen_.frame,history_,benchmarkClock,board::presentTileRun);
+    const auto& t=bench.tiles;
+    if (t.status==Benchmarks::Status::Matched) {
+        Serial.printf("[tile-bench] runs=%d all_us=%lu cpp_us=%lu asm_us=%lu sent=%u/%u mask=match tx=%s selected=%s\n",
+            bench.Runs,(unsigned long)t.us[0],(unsigned long)t.us[1],(unsigned long)t.us[2],t.sent,t.total,
+            bench.rows[Benchmarks::Display].fast?"packed":"standard",tileNames[int(t.mode)]);
+    } else {
+        Serial.printf("[tile-bench] error=%s selected=all\n",
+            t.status==Benchmarks::Status::NoMemory?"low-psram":"mask-mismatch");
+    }
+    showTest();
 }
 
 void RadarApp::runBenchmark(Benchmarks::Test test,bool fast) {
     if (!Weather::hasAssembly()) return;
     auto& bench=screen_.bench;
-    const auto now=[](){return uint32_t(micros());};
     const bool display=test==Benchmarks::Display;
+    const bool restore=test==Benchmarks::Restore;
+    const bool wasFast=bench.rows[test].fast;
     if (display) {
-        bench.compareDisplay(fast,screen_.frame,now,board::checkTransfer,board::presentTileRun);
+        bench.compareDisplay(fast,screen_.frame,benchmarkClock,board::checkTransfer,board::presentTileRun);
     } else {
-        Color* scratch=allocateFrame();
-        bench.compare(test,fast,screen_.map,screen_.frame,scratch,now);
-        if (scratch) heap_caps_free(scratch);
+        Color* scratch=history_.pixels?history_.pixels:allocateFrame();
+        bench.compare(test,fast,screen_.map,screen_.frame,scratch,benchmarkClock);
+        if (scratch && scratch!=history_.pixels) heap_caps_free(scratch);
     }
-    constexpr const char* names[]={"wx","gfx","text","display"};
+    constexpr const char* names[]={"wx","gfx","text","display","restore"};
     const auto& result=bench.rows[test];
+    // A timing is only meaningful for the renderer used while measuring it.
+    if (result.fast!=wasFast) {
+        if (display && bench.tiles.status==Benchmarks::Status::Matched)
+            bench.tiles={bench.tiles.mode};
+        auto& map=bench.rows[Benchmarks::Restore];
+        if (test==Benchmarks::WeatherScan && map.status==Benchmarks::Status::Matched)
+            map={map.fast};
+    }
     if (result.status==Benchmarks::Status::Matched) {
         if (display)
             Serial.printf("[display-bench] runs=%d standard_us=%lu packed_us=%lu bytes=match selected=%s\n",
                 bench.Runs,(unsigned long)result.baseUs,(unsigned long)result.fastUs,result.fast?"packed":"standard");
+        else if (restore)
+            Serial.printf("[restore-bench] runs=%d separate_us=%lu combined_us=%lu pixels=match renderer=%s selected=%s\n",
+                bench.Runs,(unsigned long)result.baseUs,(unsigned long)result.fastUs,
+                bench.rows[Benchmarks::WeatherScan].fast?"ASM":"C++",result.fast?"combined":"separate");
         else
             Serial.printf("[%s-bench] runs=%d cpp_us=%lu asm_us=%lu pixels=match selected=%s\n",
                 names[test],bench.Runs,(unsigned long)result.baseUs,(unsigned long)result.fastUs,result.fast?"ASM":"C++");
     } else {
         Serial.printf("[%s-bench] error=%s selected=%s\n",names[test],
             result.status==Benchmarks::Status::NoMemory?"low-psram":display?"byte-mismatch":"draw-mismatch",
-            display?"standard":"C++");
+            display?"standard":restore?"separate":"C++");
     }
     showTest();
 }
 
 void RadarApp::testTap(int x,int y) {
-    if (comparing_) {
+    if (page_!=Diagnostics::Touch) {
         if (TouchButton.contains(x,y)) {
-            comparing_=false;
+            page_=Diagnostics::Touch;
             showTest();
             return;
         }
-        for (int i=0;i<Benchmarks::Count;++i) {
+        if (BenchPageButton.contains(x,y)) {
+            page_=page_==Diagnostics::Renderers?Diagnostics::Updates:Diagnostics::Renderers;
+            showTest();
+            return;
+        }
+        if (page_==Diagnostics::Updates) {
+            for (int i=0;i<3;++i) {
+                if (tileChoice(i).contains(x,y)) {
+                    runTileBenchmark(TileMode(i));
+                    return;
+                }
+            }
+            const bool fused=restoreChoice(true).contains(x,y);
+            if (fused || restoreChoice(false).contains(x,y)) {
+                runBenchmark(Benchmarks::Restore,fused);
+                return;
+            }
+        } else for (int i=0;i<=Benchmarks::Display;++i) {
             const bool fast=benchChoice(i,true).contains(x,y);
             if (fast || benchChoice(i,false).contains(x,y)) {
                 runBenchmark(Benchmarks::Test(i),fast);
@@ -113,7 +172,7 @@ void RadarApp::testTap(int x,int y) {
         }
         if (!ResumeButton.contains(x,y)) return;
     } else if (BenchButton.contains(x,y)) {
-        comparing_=true;
+        page_=Diagnostics::Renderers;
         showTest();
         return;
     } else if (SpeakerButton.contains(x,y)) {
@@ -123,13 +182,13 @@ void RadarApp::testTap(int x,int y) {
         runBenchmark(Benchmarks::WeatherScan,WxAsmButton.contains(x,y));
         return;
     }
-    if (comparing_ || BackButton.contains(x,y) || PairButton.contains(x,y)) {
-        if (!comparing_ && PairButton.contains(x,y)) {
+    if (page_!=Diagnostics::Touch || BackButton.contains(x,y) || PairButton.contains(x,y)) {
+        if (page_==Diagnostics::Touch && PairButton.contains(x,y)) {
             closePair_=!closePair_;
             ui_.reset(closePair_);
             Serial.println(closePair_?"[test] 20 px pair":"[test] Normal traffic");
         }
-        comparing_=false;
+        page_=Diagnostics::Touch;
         target_=-1;
         ignoreContact_=true;
         refresh(true);
@@ -154,6 +213,7 @@ void RadarApp::testTap(int x,int y) {
 void RadarApp::resetStats(uint32_t now) {
     statsMs_=now;
     frames_=totalFrameUs_=maxFrameUs_=paintUs_=0;
+    queuedTiles_=sentTiles_=0;
 }
 
 void RadarApp::logStats(uint32_t now) {
@@ -170,7 +230,7 @@ void RadarApp::logStats(uint32_t now) {
     } else if (frames_) {
         const Flight* f=ui_.selected<0?nullptr:&ui_.traffic.flights[ui_.selected];
         const auto& modes=screen_.bench.rows;
-        Serial.printf("[atc] time=%lu ms flight=%s hdg=%d alt=%d spd=%d fps=%.1f draw+send=%.1f ms max=%.1f ms heap=%lu psram=%lu wx=%s renderer=%s paint=%.2f ms send=%.2f ms gfx=%s text=%s tx=%s\n",
+        Serial.printf("[atc] time=%lu ms flight=%s hdg=%d alt=%d spd=%d fps=%.1f draw+send=%.1f ms max=%.1f ms heap=%lu psram=%lu wx=%s renderer=%s paint=%.2f ms send=%.2f ms gfx=%s text=%s tx=%s tiles=%s sent=%lu/%lu restore=%s\n",
             (unsigned long)drawnMs_,f?f->callsign:"none",f?f->heading():0,f?f->altitudeFt:0,f?f->speedKt:0,
             1000.0f*frames_/interval,0.001f*totalFrameUs_/frames_,0.001f*maxFrameUs_,
             (unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram(),
@@ -178,7 +238,8 @@ void RadarApp::logStats(uint32_t now) {
             modes[Benchmarks::WeatherScan].fast?"ASM":"C++",
             0.001f*paintUs_/frames_,0.001f*(totalFrameUs_-paintUs_)/frames_,
             modes[Benchmarks::Graphics].fast?"ASM":"C++",modes[Benchmarks::Text].fast?"ASM":"C++",
-            modes[Benchmarks::Display].fast?"packed":"standard");
+            modes[Benchmarks::Display].fast?"packed":"standard",tileNames[int(screen_.bench.tiles.mode)],
+            (unsigned long)sentTiles_,(unsigned long)queuedTiles_,modes[Benchmarks::Restore].fast?"combined":"separate");
         if (ui_.inShift()) {
             const auto& s=ui_.shift;
             const int busy=s.occupant();

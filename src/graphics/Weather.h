@@ -11,6 +11,8 @@ class Weather {
 public:
     void update(uint32_t time,bool enabled,Damage& restore,int scenario=0);
     void compose(Color* frame,Box restored,WxRenderer renderer=WxRenderer::Cpp) const;
+    // Restore a tile run from the static map, clipped to the radar area.
+    void restore(Color* frame,const Color* map,Box b,WxRenderer renderer,bool fused) const;
     static bool hasAssembly();
     // Orange and red returns at the nearest map pixel, even with WX hidden.
     static bool stormAt(Point p,uint32_t time,int scenario=0);
@@ -25,6 +27,8 @@ private:
     };
     static uint32_t scanTick(int id,uint32_t time);
     static Cell locate(int id,uint32_t tick,int left,int scenario);
+    template<bool FromMap>
+    void drawCell(Color* frame,const Color* base,Box b,int id,WxRenderer renderer) const;
     Cell cells[Count]{};
     bool visible=false;
     int sector=0;

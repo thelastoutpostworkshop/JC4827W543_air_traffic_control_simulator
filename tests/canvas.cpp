@@ -120,6 +120,30 @@ void comparisons() {
     assert(display.baseUs==17+5*11 && display.fastUs==17+5*7);
     suite.compareDisplay(true,frame.data(),now,[](const Color*,int,int,int,int){return false;},send);
     assert(!display.fast && display.status==Status::Mismatch && sends==10*(Benchmarks::Runs+1));
+
+    const auto& restore=suite.rows[Benchmarks::Restore];
+    for (bool hybrid:{false,true}) {
+        suite.rows[Benchmarks::WeatherScan].fast=hybrid;
+        suite.compare(Benchmarks::Restore,hybrid,map.data(),frame.data(),scratch.data(),now);
+        assert(restore.fast==hybrid && restore.status==Status::Matched);
+        assert(restore.baseUs==17 && restore.fastUs==17);
+    }
+    assert(suite.tiles.mode==TileMode::Asm);
+    TileHistory history{scratch.data()};
+    auto transmit=[](const Color*,int,int,int w,int h,bool packed) {
+        assert(h==Damage::tile && !packed);
+        clock+=w/Damage::tile;
+    };
+    for (auto mode:{TileMode::All,TileMode::Cpp,TileMode::Asm}) {
+        suite.compareTiles(mode,frame.data(),history,now,transmit);
+        const auto& t=suite.tiles;
+        assert(t.mode==mode && !history.valid && t.status==Status::Matched);
+        assert(t.total==54 && t.sent==11);
+        assert(t.us[0]==17+54 && t.us[1]==17+11 && t.us[2]==17+11);
+    }
+    history.pixels=nullptr;
+    suite.compareTiles(TileMode::Asm,frame.data(),history,now,transmit);
+    assert(suite.tiles.mode==TileMode::All && suite.tiles.status==Status::NoMemory);
 }
 } // namespace
 

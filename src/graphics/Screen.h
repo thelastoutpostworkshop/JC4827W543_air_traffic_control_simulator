@@ -16,15 +16,18 @@ struct Screen {
     uint32_t shownSkyMs=0;
     uint32_t radioRevision=0;
     Weather weather{};
-    // All four optimized paths share the ESP32-S3 target guard.
+    // The optimized paths share the ESP32-S3 target guard.
     Benchmarks bench{Weather::hasAssembly()};
     void begin();
     void paint(Controls& ui, bool header=true, bool controls=true, bool hintOnly=false);
     void testPattern(int target, uint32_t heap, uint32_t psram, bool closePair=false);
-    void benchmarkPanel();
+    void benchmarkPanel(bool updates=false);
 };
 constexpr Point Targets[]={{24,24},{455,24},{455,247},{24,247},{240,136}};
-constexpr Box BenchButton{278,2,144,40}, TouchButton{10,224,164,42}, ResumeButton{286,224,184,42};
+constexpr Box BenchButton{278,2,144,40}, TouchButton{10,224,142,42},
+              BenchPageButton{158,224,164,42}, ResumeButton{328,224,142,42};
+constexpr Box tileChoice(int column) { return {10+column*155,64,150,58}; }
+constexpr Box restoreChoice(bool fused) { return {fused?243:10,162,227,52}; }
 constexpr Box benchChoice(int row,bool fast) {
     return {fast?310:146,37+row*46,160,42};
 }

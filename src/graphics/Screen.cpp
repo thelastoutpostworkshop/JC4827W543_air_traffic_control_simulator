@@ -665,12 +665,9 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
     // Composite only the tile runs uncovered by moving aircraft or by
     // the current weather scan. Never write weather into the static map.
     weather.update(ui.weatherTime(ui.weatherAhead?ForecastMs:0),ui.weather,previous,scenario);
+    const auto renderer=bench.rows[Benchmarks::WeatherScan].fast?WxRenderer::Hybrid:WxRenderer::Cpp;
     previous.visit([&](Box b) {
-        for (int y=std::max(b.y,MapTop); y<std::min(b.y+b.h,MapBottom); ++y) {
-            int at=y*Width+b.x;
-            memcpy(frame+at,map+at,b.w*sizeof(Color));
-        }
-        weather.compose(frame,b,bench.rows[Benchmarks::WeatherScan].fast?WxRenderer::Hybrid:WxRenderer::Cpp);
+        weather.restore(frame,map,b,renderer,bench.rows[Benchmarks::Restore].fast);
     });
     changed=previous;
     previous=Damage{};
@@ -746,16 +743,52 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
     }
 }
 
-void Screen::benchmarkPanel() {
+namespace {
+void frameUpdates(Canvas& g,const Benchmarks& bench) {
+    using Status=Benchmarks::Status;
+    const auto& tiles=bench.tiles;
+    const auto& restore=bench.rows[Benchmarks::Restore];
+    const auto heading=[&](int y,const char* title,Status status,const char* detail) {
+        g.text(12,y,title,Font::Bold,white);
+        const bool error=status==Status::Mismatch || status==Status::NoMemory;
+        const char* hint=status==Status::NoMemory?"Low PSRAM":
+                         status==Status::Mismatch?"Mismatch":detail;
+        g.text(468-Canvas::measure(hint,Font::Body),y,hint,Font::Body,error?amber:soft);
+    };
+    const auto button=[&](Box b,const char* name,bool selected,Status status,uint32_t us) {
+        g.roundRect(b,7,selected?cyan:edge);
+        g.roundRect({b.x+2,b.y+2,b.w-4,b.h-4},5,selected?rgb(0x104658):rgb(0x142d40));
+        centered(g,b,b.y+21,name,Font::Bold,selected?cyan:white);
+        char time[24];
+        snprintf(time,sizeof(time),"%lu us",(unsigned long)us);
+        const char* value=status==Status::Matched?time:Weather::hasAssembly()?"Tap to test":"Board only";
+        centered(g,b,b.y+b.h-10,value,Font::Body,white);
+    };
+    char detail[48];
+    if (tiles.status==Status::Matched)
+        snprintf(detail,sizeof(detail),"Smart sent %u of %u tiles",tiles.sent,tiles.total);
+    else snprintf(detail,sizeof(detail),"%s transfers",bench.rows[Benchmarks::Display].fast?"Packed":"Standard");
+    heading(53,"Display tiles",tiles.status,detail);
+    constexpr const char* names[]={"Send all","Smart C++","Smart ASM"};
+    for (int i=0;i<3;++i)
+        button(tileChoice(i),names[i],tiles.mode==TileMode(i),tiles.status,tiles.us[i]);
+    heading(151,"Map + weather",restore.status,bench.rows[Benchmarks::WeatherScan].fast?"Weather ASM":"Weather C++");
+    button(restoreChoice(false),"Separate",!restore.fast,restore.status,restore.baseUs);
+    button(restoreChoice(true),"Combined",restore.fast,restore.status,restore.fastUs);
+}
+} // namespace
+
+void Screen::benchmarkPanel(bool updates) {
     invalid=true;
     Canvas g(frame);
     g.rect({0,0,Width,Height},panel);
-    g.text(12,23,"Renderer benchmarks",Font::Title,white);
+    g.text(12,23,updates?"Frame updates":"Renderer benchmarks",Font::Title,white);
     g.text(282,22,"Microseconds  /  lower is faster",Font::Small,soft);
     constexpr const char* labels[]={"Weather","Graphics","Text","Display"};
     constexpr const char* units[]={"Full overlay","Shapes & edges","Labels & scores","Five tile runs"};
     using Status=Benchmarks::Status;
-    for (int i=0;i<Benchmarks::Count;++i) {
+    if (updates) frameUpdates(g,bench);
+    else for (int i=0;i<=Benchmarks::Display;++i) {
         const auto& result=bench.rows[i];
         const bool display=i==Benchmarks::Display;
         const int y=benchChoice(i,false).y;
@@ -782,6 +815,8 @@ void Screen::benchmarkPanel() {
     }
     g.roundRect(TouchButton,7,rgb(0x21465b));
     centered(g,TouchButton,250,"Touch check",Font::Bold,white);
+    g.roundRect(BenchPageButton,7,rgb(0x21465b));
+    centered(g,BenchPageButton,250,updates?"Renderers":"Frame updates",Font::Bold,white);
     g.roundRect(ResumeButton,7,rgb(0x066885));
     centered(g,ResumeButton,250,"Back to radar",Font::Bold,white);
 }

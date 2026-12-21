@@ -41,6 +41,45 @@ void compareRenderers() {
     assert(hybrid==map);
 }
 
+void compareRestoration() {
+    Pixels map(Width*Height),stale(map.size());
+    for (unsigned i=0;i<map.size();++i) {
+        map[i]=Color(i*49157u+i/Width);
+        stale[i]=Color(~map[i]);
+    }
+    const Pixels original=map;
+    Pixels reference,expected,actual;
+    Weather weather;
+    Damage damage;
+    // Include overlapping Lake Haven cells, the compass fade, one-pixel
+    // edges, partial tiles, and runs outside the radar or display.
+    constexpr Box runs[]={{0,0,Width,Height},{-11,17,109,96},{97,107,9,5},
+        {1,31,477,187},{320,160,80,16},{308,154,1,32},{315,174,53,9},
+        {479,209,84,48},{-92,110,12,2},{2,MapBottom,160,16},{10,38,0,12}};
+    for (int scenario=0;scenario<4;++scenario) {
+        constexpr uint32_t hidden=240000;
+        for (uint32_t time:{0u,390u,30000u,60000u,100000u,174000u,236000u,hidden}) {
+            weather.update(time,time!=hidden,damage,scenario);
+            reference=map;
+            weather.compose(reference.data(),{0,0,Width,Height},WxRenderer::Cpp);
+            for (Box b:runs) {
+                expected=stale;
+                for (int y=MapTop;y<MapBottom;++y)
+                    for (int x=0;x<Width;++x)
+                        if (b.contains(x,y)) expected[y*Width+x]=reference[y*Width+x];
+                for (auto renderer:{WxRenderer::Cpp,WxRenderer::Hybrid}) {
+                    for (bool fused:{false,true}) {
+                        actual=stale;
+                        weather.restore(actual.data(),map.data(),b,renderer,fused);
+                        assert(actual==expected);
+                    }
+                }
+            }
+            assert(map==original);
+        }
+    }
+}
+
 void benchmarkControls() {
     Pixels map(Width*Height,rgb(0x294261)),frame(map.size()),scratch(map.size());
     Benchmarks suite;
@@ -151,6 +190,7 @@ Pixels withoutWeather(Controls ui,const Pixels& wet) {
 
 void testWeather() {
     compareRenderers();
+    compareRestoration();
     benchmarkControls();
     stormCores();
     runwayCoverage();
@@ -160,6 +200,7 @@ void testWeather() {
     screen.begin();
     // Exercise hybrid partial redraws against fresh C++ reference frames.
     screen.bench.rows[Benchmarks::WeatherScan].fast=true;
+    screen.bench.rows[Benchmarks::Restore].fast=true;
     uint32_t previous=0;
     auto draw=[&](bool bar) {
         screen.paint(ui,ui.elapsed()/1000!=previous/1000,bar);

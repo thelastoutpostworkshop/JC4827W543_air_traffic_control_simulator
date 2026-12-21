@@ -5,6 +5,8 @@
 
 namespace atc {
 namespace {
+constexpr Box runs[]={{0,0,16,16},{16,48,96,16},{160,96,240,16},{0,144,Width,16},{448,256,32,16}};
+
 // Three fixed workloads per renderer. Include clipping, odd widths, partially
 // covered edges and gaps between dirty tiles as in the real radar.
 void graphics(Canvas& g,int phase) {
@@ -57,7 +59,7 @@ void measure(Benchmarks::Result& result,bool fast,Run run) {
 } // namespace
 
 void Benchmarks::compare(Test test,bool fast,const Color* map,Color* frame,Color* scratch,Clock now) {
-    if (test>=Display) return;
+    if (test==Display || test>=Count) return;
     if (!scratch) {
         rows[test]={false,Status::NoMemory};
         return;
@@ -69,15 +71,22 @@ void Benchmarks::compare(Test test,bool fast,const Color* map,Color* frame,Color
     Damage unused;
     measure(rows[test],fast,[&](int i,bool fastFirst,uint32_t& base,uint32_t& optimized) {
         const int phase=i%std::size(times);
-        if (test==WeatherScan) scene.update(times[phase],true,unused);
+        if (test==WeatherScan || test==Restore) scene.update(times[phase],true,unused);
         Damage a,b;
         auto render=[&](bool useFast,Color* dst,Damage& dirty) {
-            std::memcpy(dst,map,bytes);
+            // Restoration must supply its own background. Different sentinel
+            // pixels expose missing writes in clear parts of the weather grid.
+            if (test==Restore) std::memset(dst,useFast?0x55:0xaa,bytes);
+            else std::memcpy(dst,map,bytes);
             Canvas canvas(dst,&dirty,{useFast && test==Graphics,useFast && test==Text});
             const uint32_t start=now();
             if (test==WeatherScan)
                 scene.compose(dst,{0,MapTop,Width,MapBottom-MapTop},useFast?WxRenderer::Hybrid:WxRenderer::Cpp);
-            else if (test==Graphics) graphics(canvas,phase);
+            else if (test==Restore) {
+                const auto renderer=rows[WeatherScan].fast?WxRenderer::Hybrid:WxRenderer::Cpp;
+                for (int y=0;y<MapBottom;y+=Damage::tile)
+                    scene.restore(dst,map,{0,y,Width,Damage::tile},renderer,useFast);
+            } else if (test==Graphics) graphics(canvas,phase);
             else lettering(canvas,phase);
             return now()-start;
         };
@@ -85,6 +94,8 @@ void Benchmarks::compare(Test test,bool fast,const Color* map,Color* frame,Color
         const auto second=render(!fastFirst,frame,b);
         base=fastFirst?second:first;
         optimized=fastFirst?first:second;
+        if (test==Restore)
+            return std::memcmp(frame+Width*MapTop,scratch+Width*MapTop,Width*(MapBottom-MapTop)*sizeof(Color))==0;
         return std::memcmp(frame,scratch,bytes)==0 && std::memcmp(a.bits,b.bits,sizeof(a.bits))==0;
     });
 }
@@ -92,7 +103,6 @@ void Benchmarks::compare(Test test,bool fast,const Color* map,Color* frame,Color
 void Benchmarks::compareDisplay(bool fast,const Color* frame,Clock now,Check check,Send send) {
     // Real, synchronous QSPI transfers, from a single tile to a multi-chunk
     // full band. The panel has no readback, so check packing separately.
-    constexpr Box runs[]={{0,0,16,16},{16,48,96,16},{160,96,240,16},{0,144,Width,16},{448,256,32,16}};
     for (Box b:runs) {
         if (!check(frame,b.x,b.y,b.w,b.h)) {
             rows[Display]={false,Status::Mismatch};
@@ -111,5 +121,50 @@ void Benchmarks::compareDisplay(bool fast,const Color* frame,Clock now,Check che
         optimized=fastFirst?first:second;
         return true;
     });
+}
+
+void Benchmarks::compareTiles(TileMode requested,const Color* frame,TileHistory& history,Clock now,Send send) {
+    // The panel stays on the diagnostics image. Vary only the saved image,
+    // creating known differences at the first and last pixel of a tile.
+    history.invalidate();
+    tiles={};
+    if (!history.pixels) {
+        tiles.status=Status::NoMemory;
+        return;
+    }
+    Damage candidate,expected;
+    int index=0;
+    for (Box b:runs) {
+        candidate.mark(b.x,b.y,b.x+b.w,b.y+b.h);
+        for (int x=b.x;x<b.x+b.w;x+=Damage::tile)
+            if (index++%5==0) expected.point(x,b.y);
+    }
+    constexpr TileMode modes[]={TileMode::All,TileMode::Cpp,TileMode::Asm};
+    static_assert(Runs%3==0);
+    uint32_t elapsed[3]{};
+    for (int i=0;i<=Runs;++i) for (int j=0;j<3;++j) {
+        const int k=(i+j)%3; // Rotate who runs first, discard the first triplet.
+        for (Box b:runs) history.remember(frame,b);
+        expected.visit([&](Box b) {
+            const int edge=(i&1)?Damage::tile-1:0;
+            history.pixels[(b.y+edge)*Width+b.x+edge]^=1;
+        });
+        history.valid=true;
+        const uint32_t start=now();
+        const Damage sent=history.present(frame,candidate,modes[k],rows[Display].fast,send);
+        const uint32_t cost=now()-start;
+        history.invalidate();
+        const Damage& wanted=k?expected:candidate;
+        if (std::memcmp(sent.bits,wanted.bits,sizeof(sent.bits))) {
+            tiles.status=Status::Mismatch;
+            return;
+        }
+        if (i) elapsed[k]+=cost;
+    }
+    tiles.mode=requested;
+    tiles.status=Status::Matched;
+    tiles.total=candidate.count();
+    tiles.sent=expected.count();
+    for (int k=0;k<3;++k) tiles.us[k]=elapsed[k]/Runs;
 }
 } // namespace atc
