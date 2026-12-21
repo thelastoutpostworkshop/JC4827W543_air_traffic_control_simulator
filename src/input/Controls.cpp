@@ -17,6 +17,8 @@ void Controls::reset(bool closePair) {
     cancel();
     page=Page::Radar;
     watching=paused=false;
+    result={};
+    lesson=0;
     selected=-1;
     drill=Drill::Practice;
     diversion={};
@@ -29,14 +31,15 @@ void Controls::reset(bool closePair) {
     layout();
 }
 
-void Controls::startDrill(Drill mode) {
+void Controls::startDrill(Drill mode,uint32_t seed,bool guided) {
     reset();
     drill=mode;
     for (auto& t:tracks) t={};
     if (mode==Drill::Shift) {
         recording.clear();
         personalBest=false;
-        shift.start(com,choice);
+        lesson=guided?1:0;
+        shift.start(com,guided?0:choice,seed);
         layout();
         return;
     }
@@ -108,6 +111,8 @@ void Controls::layout() {
 }
 
 void Controls::cancel() {
+    pending=Leave::None;
+    com.suspended=false;
     edit=Field::None;
     count=repeat=0;
     held=canDrag=dragging=vectors=false;
@@ -125,6 +130,7 @@ bool Controls::advance(uint32_t deltaMs) {
         }
         return false;
     }
+    if (result.finished() || lesson || shiftPaused()) return false;
     if (inShift()) {
         if (shift.finished() || (watching && paused)) return false;
         const uint32_t before=shift.revision;
@@ -133,8 +139,9 @@ bool Controls::advance(uint32_t deltaMs) {
         runwayChanged=before!=shift.revision;
         if (shift.finished()) {
             if (!watching) {
-                personalBest=career.finish(shift.scenario,shift.score());
-                savePending=true;
+                personalBest=shift.seed?career.finishRandom(shift.scenario,shift.score()):
+                                        career.finish(shift.scenario,shift.score());
+                savePending=storageOK && (!shift.seed || personalBest);
             }
             watching=paused=false;
             speakerTap=drillsTap=radioPanel=drillPanel=false;
@@ -173,6 +180,17 @@ bool Controls::advance(uint32_t deltaMs) {
             diversion.risk={};
             com.alert(radio::Alert::None);
             if (diversion.result==Outcome::Parked) com.say(a.callsign,Call::Vacated);
+            runwayChanged=true;
+            return true;
+        }
+    } else if (drill==Drill::Crossing || drill==Drill::Runway) {
+        result.advance(traffic,drill==Drill::Crossing,deltaMs);
+        if (result.finished()) {
+            const bool contact=held;
+            cancel();
+            held=contact;
+            conflict={};
+            com.clear();
             runwayChanged=true;
             return true;
         }
@@ -397,11 +415,84 @@ Action Controls::menuPress(int x,int y) {
     else if (DayButton.contains(x,y)) choice-=choice%2;
     else if (NightButton.contains(x,y)) choice+=1-choice%2;
     else if (CareerHome.contains(x,y)) page=Page::Career;
-    else if (StartHome.contains(x,y) || PracticeHome.contains(x,y)) {
-        startDrill(StartHome.contains(x,y)?Drill::Shift:Drill::Practice);
+    else if (StartHome.contains(x,y) || PracticeHome.contains(x,y) ||
+             RandomHome.contains(x,y) || LearnHome.contains(x,y)) {
+        uint32_t seed=0;
+        if (RandomHome.contains(x,y)) {
+            // Boot entropy on the board, reproducible stream on desktop.
+            randomState=randomState*1664525u+1013904223u;
+            if (!randomState) randomState=1013904223u;
+            seed=randomState;
+        }
+        startDrill(PracticeHome.contains(x,y)?Drill::Practice:Drill::Shift,seed,LearnHome.contains(x,y));
         held=true;
         return Action::Drill;
     } else return skip?Action::Changed:Action::None;
+    return Action::Menu;
+}
+
+Action Controls::pausePress(int x,int y) {
+    if (pending==Leave::None) {
+        if (PauseResume.contains(x,y)) {
+            drillPanel=false;
+            com.suspended=false;
+        } else if (PauseHome.contains(x,y)) pending=Leave::Home;
+        else if (PauseRestart.contains(x,y)) pending=Leave::Restart;
+        else if (PausePractice.contains(x,y)) pending=Leave::Practice;
+        else if (PauseCrossing.contains(x,y)) pending=Leave::Crossing;
+        else if (PauseRunway.contains(x,y)) pending=Leave::Runway;
+        else if (PauseDivert.contains(x,y)) pending=Leave::Divert;
+        else if (PauseMayday.contains(x,y)) pending=Leave::Mayday;
+        else return Action::None;
+        return Action::Changed;
+    }
+    if (KeepShift.contains(x,y)) {
+        pending=Leave::None;
+        return Action::Changed;
+    }
+    if (!DiscardShift.contains(x,y)) return Action::None;
+    const Leave destination=pending;
+    switch (destination) {
+        case Leave::Home: home(); break;
+        case Leave::Restart: startDrill(Drill::Shift,shift.seed); break;
+        case Leave::Practice: startDrill(Drill::Practice); break;
+        case Leave::Crossing: startDrill(Drill::Crossing); break;
+        case Leave::Runway: startDrill(Drill::Runway); break;
+        case Leave::Divert: startDrill(Drill::Diversion); break;
+        case Leave::Mayday: startDrill(Drill::Mayday); break;
+        case Leave::None: return Action::None;
+    }
+    held=true;
+    return destination==Leave::Home?Action::Menu:Action::Drill;
+}
+
+Action Controls::lessonPress(int x,int y) {
+    if ((lesson==5?LessonHome:LessonExit).contains(x,y)) {
+        home();
+        held=true;
+        return Action::Menu;
+    }
+    if (lesson==5) {
+        if (!LessonStart.contains(x,y)) return Action::None;
+        choice=0;
+        startDrill(Drill::Shift);
+        held=true;
+        return Action::Drill;
+    }
+    // Use the real orders on Port Alder day. Only advance between decisions,
+    // so a learner can read the prompt and inspect the radar at leisure.
+    const bool queue=lesson==4;
+    if (!(queue?PlanButton:NowButton).contains(x,y)) return Action::None;
+    const Order order=queue?Order::Queue:lesson==1?Order::Takeoff:Order::Land;
+    com.clear();
+    if (!shift.issue(lesson-1,order,com)) return Action::None;
+    ++lesson;
+    if (lesson==3 || lesson==4) {
+        radio::Radio silent;
+        shift.advance(shift.booking(lesson-1).contact-shift.ms,silent);
+    }
+    if (lesson<=4) shift.focus=lesson-1;
+    runwayChanged=true;
     return Action::Menu;
 }
 
@@ -418,13 +509,21 @@ Action Controls::playbackPress(int x,int y) {
 Action Controls::press(int x,int y,uint32_t now) {
     if (x<0 || x>=Width || y<0 || y>=Height) return Action::None;
     if (page!=Page::Radar) return menuPress(x,y);
+    if (lesson) return lessonPress(x,y);
+    if (shiftPaused()) return pausePress(x,y);
+    if (result.finished()) {
+        if (!DrillRetry.contains(x,y) && !DrillPractice.contains(x,y)) return Action::None;
+        startDrill(DrillRetry.contains(x,y)?drill:Drill::Practice);
+        held=true;
+        return Action::Drill;
+    }
     if (watching) return playbackPress(x,y);
     if (inShift() && shift.finished()) {
         if (WatchShift.contains(x,y)) {
             watching=true;
             speed=4;
             for (auto& t:tracks) t={};
-            recording.start(shift,com,shift.scenario);
+            recording.start(shift,com,shift.scenario,shift.seed);
             runwayChanged=true;
             return Action::Playback;
         }
@@ -433,7 +532,7 @@ Action Controls::press(int x,int y,uint32_t now) {
             held=true;
             return Action::Menu;
         }
-        if (RetryShift.contains(x,y)) startDrill(Drill::Shift);
+        if (RetryShift.contains(x,y)) startDrill(Drill::Shift,shift.seed);
         else return Action::None;
         held=true;
         return Action::Drill;
@@ -587,6 +686,7 @@ Action Controls::sample(bool down,int x,int y,uint32_t now) {
             drillsTap=false;
             radioPanel=false;
             drillPanel=!drillPanel;
+            com.suspended=shiftPaused();
             return Action::Changed;
         }
         return dragging ? issue() : Action::None;

@@ -6,6 +6,7 @@
 #include "ShiftReport.h"
 #include "DiversionMap.h"
 #include "EmergencyView.h"
+#include "DrillResultView.h"
 #include "RunwayResponse.h"
 #include <cstdio>
 #include <cmath>
@@ -99,13 +100,16 @@ static void header(Canvas& g,const Controls& ui) {
         snprintf(line,sizeof(line),"%u:%02u",unsigned(sec/60),unsigned(sec%60));
         g.text(444,20,line,Font::Small,white);
         g.text(386,25,"Runway",Font::Small,soft);
+    } else if (ui.drill==Drill::Crossing) {
+        snprintf(line,sizeof(line),"Crossing  %lus",(unsigned long)((CrossingLimitMs-scene.ms+999)/1000));
+        g.text(386,25,line,Font::Small,soft);
     } else if (a.lowFuel) {
         warning(g,461,15);
         g.text(386,25,"Low fuel",Font::Small,amber);
     } else {
         const uint32_t sec=(14*3600+32*60+scene.ms/1000)%86400;
         snprintf(line,sizeof(line),"%02u:%02u:%02u Z",unsigned(sec/3600),unsigned(sec/60%60),unsigned(sec%60));
-        g.text(386,25,ui.drill==Drill::Crossing?"Crossing":line,Font::Small,soft);
+        g.text(386,25,line,Font::Small,soft);
     }
 
     const Conflict& c=ui.conflict;
@@ -232,10 +236,10 @@ void weatherBar(Canvas& g,const Controls& ui) {
 void radioBar(Canvas& g,const Controls& ui) {
     const Color tint=ui.com.muted?amber:cyan;
     g.rect({0,MapBottom,Width,2},tint);
-    g.text(10,243,"Radio",Font::Bold,white);
+    g.text(10,243,ui.soundOK?"Radio":"Unsaved",Font::Bold,ui.soundOK?white:amber);
     char volume[16];
     snprintf(volume,sizeof(volume),"%d%%",int(ui.com.volume)*20);
-    g.text(92-g.measure(volume,Font::Small),243,volume,Font::Small,tint);
+    if (ui.soundOK) g.text(92-g.measure(volume,Font::Small),243,volume,Font::Small,tint);
     for (int i=0;i<5;++i)
         g.roundRect({10+17*i,252,14,6},2,i<ui.com.volume?tint:edge);
     for (Box b : {Quieter,Louder,Mute,Replay})
@@ -631,13 +635,26 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
         for (int i=0;i<Damage::bands;++i) changed.bits[i]|=previous.bits[i];
         return;
     }
+    if (ui.shiftPaused() || ui.lesson==5 || ui.result.finished()) {
+        changed=Damage{};
+        if (reportVisible && !invalid && !drawBar) return;
+        Canvas full(frame,nullptr,bench.modes());
+        if (ui.shiftPaused()) pauseMenu(full,ui);
+        else if (ui.lesson) lessonPrompt(full,ui.lesson);
+        else drawDrillResult(full,ui.result);
+        changed.mark(0,0,Width,Height);
+        reportVisible=true;
+        invalid=false;
+        return;
+    }
     if (ui.inShift() && ui.shift.finished()) {
         changed=Damage{};
         if (reportVisible && !invalid) return;
         const Shift& s=ui.shift;
         Canvas full(frame,nullptr,bench.modes());
+        const int best=s.seed?ui.career.randomBest[s.scenario]:ui.career.best[s.scenario];
         drawReport(full,{s.score(),s.completed,s.delaySeconds,s.conflicts,s.headline(),s.advice(),
-                         s.scenario,ui.career.best[s.scenario],ui.personalBest,ui.storageOK});
+                         s.scenario,best,ui.personalBest,ui.storageOK,s.seed!=0});
         changed.mark(0,0,Width,Height);
         reportVisible=true;
         invalid=false;
@@ -645,6 +662,14 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
     }
     if (reportVisible) {
         reportVisible=false;
+        invalid=true;
+    }
+    if (ui.lesson && !invalid && !drawBar && shownLesson==ui.lesson) {
+        changed=Damage{};
+        return;
+    }
+    if (shownLesson!=ui.lesson) {
+        shownLesson=ui.lesson;
         invalid=true;
     }
     const int scenario=ui.inShift()?ui.shift.scenario:0;
@@ -730,6 +755,11 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
         bar(chrome,ui);
         const bool hint=hintOnly && !ui.runwayChanged && !ui.radioPanel && !ui.weatherPanel && !vectorPreview;
         changed.mark(0,MapBottom,hint?ValuesX:Width,Height);
+    }
+    if (ui.lesson) {
+        lessonPrompt(chrome,ui.lesson);
+        changed.mark(0,0,Width,69);
+        changed.mark(0,MapBottom,Width,Height);
     }
     // A single tile row keeps progress smooth between countdown updates.
     if (!ui.inShift() && !ui.mayday() && !ui.diversion.finished() && !ui.radioPanel && !ui.drillPanel && !ui.weatherPanel && !ui.showSpacing() &&
@@ -821,7 +851,7 @@ void Screen::benchmarkPanel(bool updates) {
     centered(g,ResumeButton,250,"Back to radar",Font::Bold,white);
 }
 
-void Screen::testPattern(int target, uint32_t heap, uint32_t psram, bool closePair) {
+void Screen::testPattern(int target, uint32_t heap, uint32_t psram, bool closePair, bool inShift) {
     invalid=true;
     Canvas g(frame);
     g.rect({0,0,Width,Height},panel);
@@ -873,7 +903,7 @@ void Screen::testPattern(int target, uint32_t heap, uint32_t psram, bool closePa
         g.text(b.x+(b.w-g.measure(label,Font::Bold))/2,b.y+27,label,Font::Bold,white);
     };
     button(SpeakerButton,"Test speaker",rgb(0x066885));
-    button(PairButton,closePair?"Restart":"Close pair",rgb(0x21465b));
+    if (!inShift) button(PairButton,closePair?"Restart":"Close pair",rgb(0x21465b));
     button(BackButton,"Back to radar",rgb(0x21465b));
 }
 } // namespace atc

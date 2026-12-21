@@ -10,7 +10,7 @@ constexpr Color navy=rgb(0x071827), slate=rgb(0x103149), edge=rgb(0x31536d);
 constexpr Color white=rgb(0xf1f8ff), soft=rgb(0xbad2e4), cyan=rgb(0x40dcff);
 constexpr Color green=rgb(0x60e5b1), amber=rgb(0xffc070);
 
-void masthead(Canvas& g,int id) {
+void masthead(Canvas& g,int id,bool random) {
     // Tower, with a beacon and a glazed cab.
     g.line(25,6,25,12,cyan,1.5f);
     g.dot(25,6,1.6f,cyan);
@@ -19,7 +19,7 @@ void masthead(Canvas& g,int id) {
     g.line(21,14,22,19,navy,1.6f);
     g.line(29,14,28,19,navy,1.6f);
     g.rect({21,23,9,8},cyan);
-    g.text(46,24,"Shift complete",Font::Title,white);
+    g.text(46,24,random?"Random shift":"Shift complete",Font::Title,white);
     char title[32];
     snprintf(title,sizeof(title),"%s   /   %s",airportName(id),shiftName(id));
     g.text(461-g.measure(title,Font::Bold),24,title,Font::Bold,soft);
@@ -53,7 +53,7 @@ void scorecard(Canvas& g,const ShiftReport& r) {
     else if (r.personalBest && r.score>0) snprintf(label,sizeof(label),"NEW BEST");
     else snprintf(label,sizeof(label),"BEST   %d",r.best);
     g.text(29,59,label,Font::Small,r.storageOK?cyan:amber);
-    stars(g,123,55,Career::stars(r.score));
+    if (!r.random) stars(g,123,55,Career::stars(r.score));
     char digits[12];
     snprintf(digits,sizeof(digits),"%d",r.score);
     const int end=g.largeText(28,101,digits,3,white);
@@ -113,7 +113,7 @@ void buttons(Canvas& g) {
 
 void drawReport(Canvas& g,const ShiftReport& report) {
     g.rect({0,0,Width,Height},navy);
-    masthead(g,report.scenario);
+    masthead(g,report.scenario,report.random);
     scorecard(g,report);
     decision(g,report);
     buttons(g);

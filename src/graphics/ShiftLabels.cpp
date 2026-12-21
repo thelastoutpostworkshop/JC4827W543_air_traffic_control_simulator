@@ -10,7 +10,7 @@ void layoutShift(const Shift& s,Pose* poses,Box* labels,LabelTrack* tracks) {
     const bool back=s.occupant()>=0 || s.warning.kind==Risk::Departure;
     auto add=[&](int id,int dx,int dy) {
         const Point p=poses[id].pos;
-        targets[count++]={id,Schedule[id].code,int(p.x+0.5f),int(p.y+0.5f),dx,dy};
+        targets[count++]={id,s.booking(id).code,int(p.x+0.5f),int(p.y+0.5f),dx,dy};
     };
     for (int id=0;id<ShiftCount;++id) {
         const auto& f=s.flights[id];
@@ -35,10 +35,10 @@ void layoutShift(const Shift& s,Pose* poses,Box* labels,LabelTrack* tracks) {
     for (int id=0;id<ShiftCount;++id) {
         const auto& f=s.flights[id];
         if (!f.arriving() && f.state!=State::Rolling) continue;
-        if (s.atLake() && !Schedule[id].departure) {
+        if (s.atLake() && !s.booking(id).departure) {
             if (id==FuelFlight) add(id,24,-42);
             else add(id,-110,8);
-        } else if (Schedule[id].departure) add(id,24,16);
+        } else if (s.booking(id).departure) add(id,24,16);
         else if (id==FuelFlight || poses[id].pos.y<90) add(id,30,-43);
         else add(id,-20,-64);
     }

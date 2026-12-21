@@ -29,11 +29,11 @@ struct Recording {
         entry.order=order;
     }
 
-    void start(Shift& s,radio::Radio& com,int scenario) {
+    void start(Shift& s,radio::Radio& com,int scenario,uint32_t seed=0) {
         played=0;
         com.clear();
         radio::Radio silent;
-        s.start(silent,scenario);
+        s.start(silent,scenario,seed);
         playTo(s,silent,0); // A first tap can occur exactly at time zero.
     }
 

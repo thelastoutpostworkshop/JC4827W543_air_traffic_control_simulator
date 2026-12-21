@@ -4,7 +4,7 @@ Build an original touchscreen game about managing arrivals and departures on a s
 
 **The two airports now have different runway operations.** Start with [Port Alder by day](README.md#play-a-three-minute-shift) on coastal runway 07 or manage [Lake Haven's mountain pass](README.md#lake-haven-and-the-mountain-pass) on runway 12. For the rescue exercise, select [Practice → Drills → Mayday](README.md#handle-a-mayday).
 
-**Next up is [Loop 9](#loop-9--randomized-solo-shifts).** Choose a difficulty and shift length, then manage a fresh mix of arrivals and departures.
+**The first release candidate includes [randomized three-minute shifts](#loop-9--randomized-solo-shifts).** Choose either airport by day or night. The next milestone is [board validation](#tower-control-100-rc1). Longer shifts and difficulty options remain future work.
 
 ## Design direction
 
@@ -261,14 +261,27 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 - [ ] Check all 210 embedded clips at boot, different voices in Practice and shifts, both runway numbers, emergency priority, speaker clarity and saved career scores on the board.
 - [ ] Verify all 210 optional replacements and available PSRAM with the new physical microSD pack.
 
+### Tower Control 1.0.0-rc.1
+
+- [x] Add **Learn** with four guided orders on the live Port Alder radar. Verify that only the highlighted order advances the lesson and that entering the scored game starts a fresh shift.
+- [x] Pause the simulation and radio in the shift menu. Require confirmation before a restart or exit. A simulated 15-second pause in each scheduled shift left the clock at 0:00 with zero conflicts. Hide the diagnostics reset shortcut during shifts.
+- [x] Load legacy records and alternate between two verified saves. A simulated failed read followed by a lower score left the original 700-point record intact. Test interrupted saves and independent volume and mute persistence.
+- [x] Finish Crossing and Runway with elapsed time, an outcome, a tip and a retry. Check actual separation every 25 ms. Test the 40-second success and the unattended 21.450-second failure.
+- [x] Run the complete desktop suite, AddressSanitizer and UndefinedBehaviorSanitizer. Exercise sound settings, the diagnostics guard, paused time and the low-memory fallback in a separate simulated board test.
+- [x] Compile the release candidate with Arduino Maker Workshop profile `atc-jc4827w543`. The application uses 2,290,148 of 3,145,728 bytes with 855,580 bytes available. Static RAM use is 77,136 of 327,680 bytes. The profile keeps Huge APP and OPI PSRAM enabled.
+- [ ] On the board, check startup, both voice banks, the tutorial, paused radio and discard confirmation.
+- [ ] On the board, complete a fixed shift and a random shift. Check retries, replays, both drill results, touch response, frame rate and available memory.
+- [ ] Power cycle the board and confirm the previous career, random bests, volume and mute survive.
+
 ### Loop 9 — Randomized solo shifts
 
-Start with a three-minute randomized shift at Port Alder. Test the traffic and scoring on the desktop and the JC4827W543 before adding longer shifts.
+The release candidate covers three-minute traffic at both airports. Test the traffic and scoring on the JC4827W543 before adding longer shifts.
 
-- [ ] Add **Random shift** to Home. Let players choose an airport and day or night, then generate a fresh timetable offline. Keep the four existing career shifts and their records intact.
+- [x] Add **Random** to Home. Let players choose an airport and day or night, then generate a fresh timetable offline. Keep the four existing career shifts and their records intact.
 - [ ] Offer **Rookie**, **Professional** and **Expert** difficulty. Increase traffic density and shorten decision windows as difficulty rises. Support **3, 5 and 10 minutes**.
-- [ ] Keep the generated timetable for **Retry** and **Watch replay**. Start a new shift to generate different traffic.
-- [ ] Check runway spacing, fuel deadlines and whether all flights can finish. For Lake Haven, allow time to clear arrivals around PASS closures. Replay a perfect route at 15, 30 and 60 simulated FPS. Keep the original seven-flight shift as a 700-point regression test.
+- [x] Keep the generated timetable for **Restart**, **Retry** and **Watch replay**. Choose **Random** on Home to generate different traffic.
+- [x] Check runway spacing, fuel deadlines and whether all flights can finish. For Lake Haven, allow time to clear arrivals around PASS closures. Replay a perfect route at 15, 30 and 60 simulated FPS. Keep the original seven-flight shift as a 700-point regression test.
+- [x] Verify 1,024 generated schedules and 192 perfect runs with replay in the desktop suite. Keep a separate random best for each airport and time of day.
 - [ ] Show the personal best for the chosen difficulty and duration on the report. Save these records locally in Preferences/NVS. Watching a replay leaves them unchanged.
 - [ ] Test all nine difficulty and duration combinations on desktop. On the board, check a full ten-minute run, retry, replay, memory use and score recovery after restart.
 

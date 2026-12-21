@@ -184,7 +184,11 @@ void screenFlow() {
     for (int id=0;id<TimetableCount;++id) {
         touch({380,0,100,30});
         assert(ui.drillPanel);
-        touch(HomeButton);
+        if (ui.inShift()) {
+            touch(PauseHome);
+            assert(ui.pending==Leave::Home);
+            touch(DiscardShift);
+        } else touch(HomeButton);
         assert(ui.page==Page::Home);
         touch(id<2?PortTab:LakeTab);
         touch(id%2?NightButton:DayButton);

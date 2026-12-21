@@ -1,0 +1,18 @@
+# Tower Control release notes
+
+## 1.0.0-rc.1
+
+This candidate targets the ESP32-S3 JC4827W543 with GT911 touch. Physical board validation is pending.
+
+- Learn four real runway decisions with the clock stopped between instructions.
+- Play seven flights in three minutes at Port Alder and Lake Haven by day or night.
+- Generate a fresh timetable with **Random**. Retry and replay keep the same flights, runway order and weather. Random bests are separate from career stars.
+- Pause a scored shift from the upper right. Abandoning or restarting now requires confirmation. The clock, traffic and radio stop while the menu is open.
+- Get an outcome, elapsed time and a practical tip after Crossing and Runway drills.
+- Restore mute and volume before the opening music.
+- Keep existing career records during upgrades. A failed read blocks later score writes for that session. Two alternating NVS records protect the previous verified save during an update.
+- Show startup problems with touch or frame allocation on the display when available.
+- Include ten offline voices and 210 built-in clips. Use the optional HD microSD pack from the source archive for higher-quality speech.
+- Keep the accelerated ESP32-S3 rendering paths, Smart ASM tile detection and Combined weather blending enabled by default.
+
+**Upgrade note** — The profile uses a 3 MiB Huge APP partition on 4 MB flash. Back up any SPIFFS files before changing layouts. See [installation and recovery](INSTALL.md).

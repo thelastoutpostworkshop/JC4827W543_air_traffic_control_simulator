@@ -3,6 +3,7 @@
 #include "hardware/Logbook.h"
 #include <Arduino.h>
 #include <esp_heap_caps.h>
+#include <esp_random.h>
 
 namespace atc {
 namespace {
@@ -21,7 +22,11 @@ Color* allocateFrame() {
 void RadarApp::begin() {
     const uint32_t waiting=millis();
     while (!Serial && millis()-waiting<900) delay(10);
-    Serial.println("\n[atc] Tower Control / Loop 8 / atc-jc4827w543");
+    Serial.println("\n[atc] Tower Control / 1.0.0-rc.1 / atc-jc4827w543");
+    ui_.randomState=esp_random();
+    ui_.soundOK=logbook::loadSound(ui_.com.volume,ui_.com.muted);
+    Serial.printf("[sound] load=%s volume=%d muted=%d\n",ui_.soundOK?"ok":"failed",
+                  ui_.com.volume,int(ui_.com.muted));
     if (!board::begin(ui_.com)) return;
 #if ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
     // A closed serial capture must never stall the display on USB backpressure.
@@ -31,6 +36,7 @@ void RadarApp::begin() {
     screen_.map=allocateFrame();
     if (!screen_.frame || !screen_.map) {
         Serial.println("[atc] Frame allocation failed. Check OPI PSRAM in the build profile.");
+        board::startupError("Frame memory unavailable","Enable OPI PSRAM and restart.");
         return;
     }
     history_.pixels=allocateFrame();
@@ -76,7 +82,7 @@ void RadarApp::showTest() {
     // Diagnostics bypasses the tile sender and may borrow the history buffer.
     history_.invalidate();
     if (page_==Diagnostics::Touch)
-        screen_.testPattern(target_,ESP.getFreeHeap(),ESP.getFreePsram(),closePair_);
+        screen_.testPattern(target_,ESP.getFreeHeap(),ESP.getFreePsram(),closePair_,ui_.inShift());
     else screen_.benchmarkPanel(page_==Diagnostics::Updates);
     board::present(screen_.frame,0,Height);
 }
@@ -182,8 +188,9 @@ void RadarApp::testTap(int x,int y) {
         runBenchmark(Benchmarks::WeatherScan,WxAsmButton.contains(x,y));
         return;
     }
-    if (page_!=Diagnostics::Touch || BackButton.contains(x,y) || PairButton.contains(x,y)) {
-        if (page_==Diagnostics::Touch && PairButton.contains(x,y)) {
+    const bool resetPair=page_==Diagnostics::Touch && !ui_.inShift() && PairButton.contains(x,y);
+    if (page_!=Diagnostics::Touch || BackButton.contains(x,y) || resetPair) {
+        if (resetPair) {
             closePair_=!closePair_;
             ui_.reset(closePair_);
             Serial.println(closePair_?"[test] 20 px pair":"[test] Normal traffic");
@@ -246,7 +253,7 @@ void RadarApp::logStats(uint32_t now) {
             Serial.printf("[shift] %s %s=%s passWait=%lus focus=%s completed=%d/7 delay=%ds conflicts=%d score=%d\n",
                 s.finished()?"report":ui_.watching?"replay":"live",s.runway(),busy<0?"open":s.booking(busy).code,
                 (unsigned long)((s.passWait()+999)/1000),
-                s.focus<0?"none":Schedule[s.focus].code,s.completed,s.delaySeconds,s.conflicts,s.score());
+                s.focus<0?"none":s.booking(s.focus).code,s.completed,s.delaySeconds,s.conflicts,s.score());
         } else {
             const Flight& a=ui_.traffic.flights[Arrival];
             const Flight& d=ui_.traffic.flights[Departure];
@@ -285,7 +292,8 @@ void RadarApp::update() {
     } else {
         if (pressed) {
             if (ui_.page==Page::Home) board::stopIntro();
-            armingTest_=ui_.page==Page::Radar && !ui_.watching && x<135 && y<MapTop &&
+            armingTest_=ui_.page==Page::Radar && !ui_.watching && !ui_.lesson &&
+                        !ui_.result.finished() && !ui_.shiftPaused() && x<135 && y<MapTop &&
                         !(ui_.inShift() && ui_.shift.finished());
             pressedMs_=now;
         }
@@ -306,17 +314,30 @@ void RadarApp::update() {
             const bool returning=selected && selected->returning;
             const Conflict before=ui_.conflict;
             const bool weather=ui_.weather,ahead=ui_.weatherAhead;
+            const bool wasFinished=ui_.result.finished() || (ui_.inShift() && ui_.shift.finished());
             const bool barChanged=ui_.advance(now-lastMs_);
             lastMs_=now;
+            if (!wasFinished && (ui_.result.finished() || (ui_.inShift() && ui_.shift.finished()))) {
+                if (down) ignoreContact_=true;
+                armingTest_=false;
+                if (ui_.result.finished()) Serial.printf("[drill] %s %s after %lu ms\n",
+                    ui_.result.success()?"PASS":"FAIL",ui_.result.title(),(unsigned long)ui_.elapsed());
+            }
             if (ui_.savePending) {
                 ui_.savePending=false;
                 ui_.storageOK=logbook::save(ui_.career);
                 Serial.printf("[career] save=%s shifts=%lu best=%d stars=%d rank=%s orders=%d\n",
                     ui_.storageOK?"verified":"failed",(unsigned long)ui_.career.shifts,
-                    ui_.career.best[ui_.choice],ui_.career.total(),ui_.career.rank(),ui_.recording.count);
-                if (down) ignoreContact_=true;
+                    ui_.shift.seed?ui_.career.randomBest[ui_.choice]:ui_.career.best[ui_.choice],
+                    ui_.career.total(),ui_.career.rank(),ui_.recording.count);
             }
+            const int volume=ui_.com.volume;
+            const bool muted=ui_.com.muted;
             Action action=ignoreContact_?Action::None:ui_.sample(down,x,y,now);
+            if (volume!=ui_.com.volume || muted!=ui_.com.muted) {
+                ui_.soundOK=logbook::saveSound(ui_.com.volume,ui_.com.muted);
+                if (!ui_.soundOK) Serial.println("[sound] Preferences write failed");
+            }
             if (action==Action::Intro) board::startIntro();
             if (action==Action::Selected || action==Action::Issued || action==Action::Cleared ||
                 action==Action::ShiftOrder || action==Action::Menu || action==Action::Playback)
@@ -344,7 +365,8 @@ void RadarApp::update() {
             if (action==Action::Drill) {
                 closePair_=false;
                 if (ui_.inShift())
-                    Serial.printf("[shift] %s %s\n",airportName(ui_.choice),shiftName(ui_.choice));
+                    Serial.printf("[shift] %s %s seed=%lu guided=%d\n",airportName(ui_.shift.scenario),
+                        shiftName(ui_.shift.scenario),(unsigned long)ui_.shift.seed,int(ui_.lesson!=0));
                 Serial.printf("[drill] %s muted=%d\n",ui_.inShift()?"Shift":ui_.traffic.rush?"Runway":
                     ui_.drill==Drill::Crossing?"Crossing":ui_.mayday()?"Mayday":ui_.diverting()?"Divert":"Practice",int(ui_.com.muted));
             }
@@ -352,7 +374,7 @@ void RadarApp::update() {
                 const char* name=ui_.lastOrder==Order::Takeoff?"Take off":ui_.lastOrder==Order::Queue?"Queue":
                                  ui_.lastOrder==Order::Land?"Land":"Hold";
                 Serial.printf("[shift] t=%lu %s %s conflicts=%d update=%lu us\n",
-                    (unsigned long)ui_.shift.ms,Schedule[ui_.ordered].code,name,ui_.shift.conflicts,
+                    (unsigned long)ui_.shift.ms,ui_.shift.booking(ui_.ordered).code,name,ui_.shift.conflicts,
                     (unsigned long)(micros()-detected));
             }
             const Conflict& c=ui_.conflict;

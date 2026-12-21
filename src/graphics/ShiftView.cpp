@@ -93,9 +93,9 @@ void shiftHeader(Canvas& g,const Shift& s) {
     char line[44];
     snprintf(line,sizeof(line),"%u:%02u / 3:00",unsigned(s.ms/60000),unsigned(s.ms/1000%60));
     g.text(386,13,line,Font::Bold,white);
-    g.text(386,25,"Shift menu",Font::Small,cyan);
-    g.line(455,19,458,22,cyan,1.6f);
-    g.line(458,22,461,19,cyan,1.6f);
+    g.text(386,25,s.seed?"Random":"Shift menu",Font::Small,cyan);
+    g.rect({456,17,3,9},cyan);
+    g.rect({462,17,3,9},cyan);
     const Conflict& w=s.warning;
     if (w.active()) {
         const Color tone=w.urgent()?red:amber;

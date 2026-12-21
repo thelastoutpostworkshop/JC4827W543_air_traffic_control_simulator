@@ -18,6 +18,7 @@ class Radio {
 public:
     int volume=3; // 1..5, mute preserves this setting
     bool muted=false;
+    bool suspended=false; // Freeze the current word and pending calls in the pause menu.
     bool lake=false; // Select Lake Haven runway 12 after clear() for a Lake Haven shift.
     uint32_t revision=0;
     void say(const char* callsign,Call kind,int value=0);
@@ -26,7 +27,7 @@ public:
     void replay();
     void clear();
     void render(cue::Block& out);
-    bool active() const { return speaking_; }
+    bool active() const { return speaking_ && !suspended; }
     const char* callsign() const { return warning_?"TOWER":pilots[int(current_.who)].code; }
     const char* caption() const { return caption_; }
     int pending() const { return pending_; }

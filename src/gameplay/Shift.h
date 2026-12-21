@@ -40,9 +40,10 @@ public:
     ShiftFlight flights[ShiftCount];
     Conflict warning;
     uint32_t ms=0,revision=0;
+    uint32_t seed=0; // Zero selects the original career timetable.
     int completed=0,conflicts=0,delaySeconds=0;
     int focus=-1,scenario=0;
-    void start(radio::Radio& com,int timetable=0);
+    void start(radio::Radio& com,int timetable=0,uint32_t trafficSeed=0);
     const Booking& booking(int id) const;
     bool atLake() const { return scenario>=2; }
     const char* runway() const { return atLake()?"12":"07"; }
@@ -66,6 +67,8 @@ private:
     Decision decision=Decision::None;
     int impact=0;
     uint32_t passUntil=0;
+    Booking traffic[ShiftCount]{};
+    void generateTraffic();
     void note(Decision reason,int cost);
     void events(radio::Radio& com);
     void enter(int id,radio::Radio& com);

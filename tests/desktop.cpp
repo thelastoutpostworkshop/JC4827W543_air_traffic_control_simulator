@@ -55,6 +55,9 @@ void testMayday();
 void testTimetables();
 void testRecording();
 void testCareer();
+void testStorage();
+void testDrillResults();
+void testRelease();
 
 Action tap(Controls& ui,int x,int y=246) {
     const uint32_t now=ui.traffic.ms;
@@ -245,9 +248,10 @@ void testAlerts() {
     assert(!risk.active() && a.targetHeading==180 && strcmp(ui.com.callsign(),"TOWER"));
     drill(170,Drill::Crossing);
     ui.advance(21450);
-    assert(risk.kind==Risk::Traffic && !risk.etaMs && risk.urgent());
+    assert(ui.result.finished() && !ui.result.success() && !risk.active());
     ui.advance(8000);
-    assert(!risk.active());
+    assert(!risk.active() && ui.elapsed()==21450);
+    assert(tap(ui,100)==Action::Drill && ui.drill==Drill::Practice);
 
     drill(270,Drill::Runway);
     assert(ui.selected==Departure && risk.kind==Risk::Departure && risk.seconds()==12);
@@ -283,7 +287,8 @@ void testAlerts() {
         silent();
     }
     assert(ui.traffic.flights[Overflight].stage==Stage::Landed);
-    drill(355,Drill::Practice);
+    assert(ui.result.success());
+    assert(tap(ui,100)==Action::Drill && ui.drill==Drill::Practice);
     assert(ui.selected==-1 && !ui.traffic.rush && !risk.active());
     tap(ui,60);
     tap(ui,250);
@@ -321,6 +326,9 @@ void test(Screen screen) {
     testTimetables();
     testRecording();
     testCareer();
+    testStorage();
+    testDrillResults();
+    testRelease();
     fprintf(stderr,"Passed intro levels, release, replay, animation and immediate menu taps.\n");
     fprintf(stderr,"Passed Lake Haven runway 12, PASS timing, weather interlocks and radio.\n");
     fprintf(stderr,"Passed airport menus, four shift schedules, career saves and instant replays.\n");

@@ -25,7 +25,8 @@ def build():
         raise SystemExit("Install a C++17 compiler (g++ or clang++) to build the preview.")
     sources = [p.relative_to(ROOT).as_posix() for folder in ("graphics", "simulation", "input", "audio", "gameplay")
                for p in sorted((ROOT / "src" / folder).glob("*.cpp"))]
-    subprocess.run([*launcher, compiler, "-std=c++17", "-O2", "-Wall", "-Wextra",
+    subprocess.run([*launcher, compiler, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Itests/stubs",
+                    "src/hardware/Logbook.cpp", "tests/storage.cpp", "tests/drill_results.cpp", "tests/release.cpp",
                     "tests/desktop.cpp", "tests/traffic.cpp", "tests/runway.cpp", "tests/wave.cpp", "tests/radio.cpp",
                     "tests/rush.cpp", "tests/separation.cpp", "tests/shift.cpp",
                     "tests/shift_track.cpp", "tests/shift_labels.cpp", "tests/weather.cpp", "tests/canvas.cpp", "tests/tiles.cpp",
@@ -49,7 +50,7 @@ def render(proc, ms, selected, tap=(-1, -1)):
 def interactive(proc, ms, selected):
     import tkinter as tk
     root = tk.Tk()
-    root.title("Tower Control | Loop 8")
+    root.title("Tower Control | 1.0 RC1")
     display = tk.Label(root, bd=0, highlightthickness=0)
     display.pack()
     start = time.monotonic()

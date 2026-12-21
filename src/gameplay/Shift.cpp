@@ -28,11 +28,81 @@ constexpr Booking variants[TimetableCount-1][ShiftCount]={
 }
 
 const Booking& Shift::booking(int id) const {
+    if (seed) return traffic[id];
     return scenario?variants[scenario-1][id]:Schedule[id];
 }
 
-void Shift::start(radio::Radio& com,int timetable) {
+void Shift::generateTraffic() {
+    // Use a local generator so Retry and Watch replay reconstruct the same
+    // schedule independently of audio, UI and platform random state.
+    uint32_t state=seed+0x9e3779b9u*scenario;
+    auto pick=[&](int lo,int hi) {
+        state=1664525u*state+1013904223u;
+        return lo+int((state>>8)%uint32_t(hi-lo+1));
+    };
+
+    // Allocate whole-second slots in runway order. Keep the opening
+    // decision specific to the airport, then vary where departures fit.
+    // UAL385 is always airborne by its 1:15 call with at least 11 s left.
+    const bool early=pick(0,1);
+    int second,launch,fuel;
+    if (atLake()) {
+        traffic[1]=at(1,0,pick(12,13));
+        traffic[0]=at(0,0,pick(29,30));
+        second=pick(51,55); // First PASS closure ends at 0:31.590.
+        if (early) {
+            launch=second+pick(17,20);
+            fuel=launch+pick(18,21);
+        } else {
+            fuel=pick(86,94);
+            launch=fuel+pick(17,21);
+        }
+    } else {
+        const int first=pick(25,30);
+        traffic[0]=at(0,0,0);
+        traffic[1]=at(1,0,first);
+        if (early) {
+            launch=first+pick(17,20);
+            second=launch+pick(17,20);
+            fuel=second+pick(28,33);
+        } else {
+            second=first+pick(28,33);
+            launch=second+pick(17,20);
+            fuel=launch+pick(17,20);
+        }
+    }
+    traffic[2]=at(2,second-30,second);
+    traffic[3]=at(3,launch-pick(19,30),launch);
+    traffic[FuelFlight]=at(FuelFlight,fuel-48,fuel);
+
+    // Earlier movements finish by 2:11. Leave at least ten seconds after
+    // the night pass reopens at 2:08.440 and clear the runway by 2:59.
+    int arrival,departure;
+    if (pick(0,1)) {
+        arrival=pick(139,143);
+        departure=arrival+pick(17,20);
+    } else {
+        departure=pick(132,138);
+        arrival=departure+pick(17,21);
+    }
+    traffic[5]=at(5,arrival-(atLake()?pick(24,28):30),arrival);
+    traffic[6]=at(6,departure-pick(19,30),departure);
+
+    // Shuffle only within a pilot's recorded role. The low-fuel call and
+    // approach geometry keep their original flight IDs.
+    const char* arrivals[]={Schedule[1].code,Schedule[2].code,Schedule[5].code};
+    const char* departures[]={Schedule[0].code,Schedule[3].code,Schedule[6].code,"FFT212"};
+    for (int i=2;i>0;--i) std::swap(arrivals[i],arrivals[pick(0,i)]);
+    for (int i=3;i>0;--i) std::swap(departures[i],departures[pick(0,i)]);
+    int a=0,d=0;
+    for (int id=0;id<ShiftCount;++id) if (id!=FuelFlight)
+        traffic[id].code=traffic[id].departure?departures[d++]:arrivals[a++];
+}
+
+void Shift::start(radio::Radio& com,int timetable,uint32_t trafficSeed) {
     scenario=timetable>=0 && timetable<TimetableCount?timetable:0;
+    seed=trafficSeed;
+    if (seed) generateTraffic();
     com.clear();
     com.lake=atLake();
     passUntil=Weather::passOpens(0,scenario);
@@ -371,8 +441,8 @@ void Shift::advance(uint32_t deltaMs,radio::Radio& com) {
 
 const char* Shift::headline() const {
     switch (decision) {
-        case Decision::Early: return "POE348 forced JBU624 to circle";
-        case Decision::FirstArrival: return "WJA217 forced ACA452 to circle";
+        case Decision::Early: return seed?"An early launch forced a go-around":"POE348 forced JBU624 to circle";
+        case Decision::FirstArrival: return seed?"The first launch forced a go-around":"WJA217 forced ACA452 to circle";
         case Decision::Missed: return "A pilot missed landing clearance";
         case Decision::Fuel: return "UAL385 made an emergency landing";
         case Decision::Busy: return "Two flights needed the same runway";
@@ -385,15 +455,18 @@ const char* Shift::headline() const {
 
 const char* Shift::advice() const {
     switch (decision) {
-        case Decision::Early: return scenario?"Queue POE348 on contact to keep JBU624 on time.":
+        case Decision::Early: return seed?"Queue the departure to let the arrival land first.":
+            scenario?"Queue POE348 on contact to keep JBU624 on time.":
             "At 0:50, queue POE348 for 1:20. Let JBU624 land first.";
-        case Decision::FirstArrival: return "Queue WJA217 at the start. Let ACA452 land first.";
+        case Decision::FirstArrival: return seed?"Queue at the start. Clear the first arrival to land.":
+            "Queue WJA217 at the start. Let ACA452 land first.";
         case Decision::Missed: return "Tap Land before the countdown ends to avoid a 25s hold.";
-        case Decision::Fuel: return scenario?"Clear UAL385 when it calls at 1:15. It cannot hold.":
+        case Decision::Fuel: return (seed || scenario)?"Clear UAL385 when it calls at 1:15. It cannot hold.":
             "Clear UAL385 to land before 1:38. It cannot hold.";
         case Decision::Busy: return "Keep 16 seconds between runway entries. Use Queue.";
         case Decision::Hold: return "Each hold adds 25s. Clear the flight to land again.";
         case Decision::Late: return booking(0).target?"Queue each departure as soon as a slot opens.":
+            seed?"Launch the first flight promptly. Queue later departures.":
             "Launch WJA217 promptly. Queue later departures.";
         case Decision::LeftWaiting: return "Select each ready flight and launch or book it by 2:44.";
         default: return completed==ShiftCount?(atLake()?"You kept runway 12 clear for the low-fuel arrival.":

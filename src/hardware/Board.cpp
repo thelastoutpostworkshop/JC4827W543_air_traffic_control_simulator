@@ -150,6 +150,22 @@ void mixBlock() {
 
 }  // namespace
 
+void startupError(const char* title,const char* hint) {
+  display.fillScreen(atc::rgb(0x071827));
+  display.setTextSize(2);
+  display.setTextColor(atc::rgb(0x40dcff));
+  display.setCursor(24,58);
+  display.print("Tower Control");
+  display.setTextColor(atc::rgb(0xffc070));
+  display.setCursor(24,108);
+  display.print(title);
+  display.setTextColor(atc::rgb(0xf1f8ff));
+  display.setCursor(24,153);
+  display.print(hint);
+  display.setCursor(24,190);
+  display.print("Serial diagnostics at 115200 baud.");
+}
+
 bool begin(radio::Radio& receiver) {
   pilot=&receiver;
   Serial.printf("[board] flash=%" PRIu32 " PSRAM=%" PRIu32 " free PSRAM=%" PRIu32
@@ -167,6 +183,10 @@ bool begin(radio::Radio& receiver) {
 
   touchReady = beginTouch();
   Serial.println(touchReady ? "[touch] GT911 detected at 0x5D" : "[touch] GT911 unavailable");
+  if (!touchReady) {
+    startupError("GT911 touch unavailable","Check the panel and restart.");
+    return false;
+  }
   const int loaded=radio::loadEmbedded();
   Serial.printf("[radio] %d/%d embedded WAVs ready\n",loaded,radio::ClipCount);
   loadVoicePack(radio::assets,radio::waves,radio::ClipCount);

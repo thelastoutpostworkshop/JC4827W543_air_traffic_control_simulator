@@ -1,5 +1,7 @@
 # Tower Control
 
+**1.0.0-rc.1** · [Installation and recovery](INSTALL.md) · [Release notes](CHANGELOG.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)
+
 Run the tower at Port Alder or Lake Haven on the 480 × 272 **JC4827W543**. Choose an airport, tap **Day shift** or **Night shift**, then **Start shift**. Seven flights share one runway for three minutes. Port Alder uses coastal runway 07. Lake Haven uses runway 12 through a mountain pass. The simulator runs offline with built-in voices.
 
 | Choose a shift | Lake Haven at night |
@@ -8,9 +10,23 @@ Run the tower at Port Alder or Lake Haven on the 480 × 272 **JC4827W543**. Choo
 
 At startup the airliner climbs over the tower to a five-second melody. The ESP32 synthesizes each note and its reverberation live. **Tap any control to skip straight to your choice**, or tap the sky to skip without selecting anything. Once the plane settles, tap it to replay the intro. Returning Home keeps the lights moving without repeating the music. The theme follows the volume and mute settings and works without an SD card.
 
-For a first game, try [Port Alder by day](#play-a-three-minute-shift). For free play and [Mayday](#handle-a-mayday), choose **Practice**. Tap **Drills → Home** or **Shift menu → Home** to change airports. Leaving a live shift discards that run. Practice and the drills always use the original Port Alder map.
+## First flight
+
+1. Tap **Learn** on Home.
+2. Follow the cyan button through four decisions at Port Alder.
+3. Tap **Play Port Alder day** when you are ready to start the clock.
+
+The lesson waits for you at each decision. You launch WJA217, clear two arrivals and queue POE348 behind the second arrival. The lesson leaves your scores untouched. **Practice** opens free play and the [drills](#try-the-conflict-drills) at Port Alder. **Drills → Home** returns to airport selection.
+
+| Learning to land | Pausing a shift |
+| --- | --- |
+| ![The third lesson asks you to clear JBU624](docs/learn.png) | ![The pause menu shows time, completed flights and points](docs/pause.png) |
+
+Tap the **pause bars** in the upper right of a live shift to stop time, traffic, weather and radio playback. **Resume shift** continues from the same instant. Leaving or restarting asks for confirmation. **Cancel** keeps the shift paused. Discarding a run leaves saved records intact.
 
 ## Choose a shift
+
+Choose an airport and a day or night shift. **Start shift** runs the scheduled career timetable below. **Random** generates new traffic for the same airport and time of day.
 
 | Airport | Shift | First decision | Watch for |
 | --- | --- | --- | --- |
@@ -41,15 +57,26 @@ For a perfect Lake Haven night shift, try this sequence.
 
 The daytime shift has the same first closure and a clear pass for DAL790. Each airport and shift keeps its own best score.
 
+## Random traffic
+
+Each run has seven flights, three minutes and a possible 700 points. Callsigns, request times, runway slots and the order of arrivals and departures vary. The generator leaves room for a perfect run, including clearance windows around Lake Haven's storms.
+
+![FFT212 waiting while DAL790 approaches Lake Haven at night](docs/random.png)
+
+- At Port Alder, the first departure can go now.
+- At Lake Haven, queue the departure behind the arrival on short final.
+- Listen for UAL385 at **1:15**. A low-fuel arrival cannot hold.
+- **Restart**, **Retry** and **Watch replay** keep the same timetable. Choose **Random** again from Home to generate fresh traffic.
+
 ## Career and instant replay
 
-Open **Career** to see your four best scores. Each shift awards stars at **200**, **450** and **650** points. Your rank advances every three stars, from Trainee to Controller, Senior, Supervisor and finally Tower chief at 12 stars. All shifts are available from the start.
+Open **Career** to see scheduled and random bests for each airport and time of day. Scheduled shifts award stars at **200**, **450** and **650** points. Your rank advances every three stars, from Trainee to Controller, Senior, Supervisor and finally Tower chief at 12 stars. All shifts are available from the start. Random shifts have their own best scores and leave stars, rank, scheduled shift count and last scheduled selection unchanged.
 
 | Career after one shift | Watch replay |
 | --- | --- |
 | ![Three stars for a 700-point night shift](docs/career.png) | ![Replay showing the time and callsign of the last command](docs/replay.png) |
 
-When the report appears at **3:00**, the ESP32 saves the best scores, completed shift count and last completed airport and shift in Preferences (NVS). After a restart, the same shift is selected and your rank is restored. A lower score keeps the previous best. **NOT SAVED** indicates a storage error. No SD card is required.
+At **3:00**, the ESP32 saves a completed scheduled shift or an improved random score in onboard nonvolatile storage (NVS). It alternates between two records and checks each write. Existing career saves load automatically. **NOT SAVED** indicates a storage error. If loading fails at startup, the game blocks score writes for that session to protect the previous record. No SD card is required.
 
 **Watch replay** reconstructs the last shift from your accepted clearances. The bottom left shows the last command and its time. Tap **Pause**, **Resume**, the speed button to cycle through **4×, 8× and 1×**, or **Report** to skip to the end. Playback is silent and never adds a shift or changes your record. Recordings are available from the report until you leave it or restart the board.
 
@@ -115,7 +142,7 @@ The top bar shows elapsed time, the score and completed flights. A conflict temp
 - Tap an aircraft or its label. **Next** cycles through requests. **List** returns to the flight strips. A check mark identifies a booked departure or cleared arrival.
 - **Take off** starts a departure now. **Queue** reserves a future launch at the displayed time, then starts it automatically if the runway is still safe. Booking opens 30 seconds before the planned departure. If a new hold makes a booked launch unsafe, the pilot requests clearance again.
 - **Land** clears an arrival for its scheduled touchdown. **Hold** adds 25 seconds and cancels landing clearance. Clear the pilot again after a hold. **UAL385** calls at 1:15 with low fuel and cannot hold.
-- Tap **Shift menu** at the top right to restart or switch to a drill or practice. Switching discards the current shift. The speaker controls work during play.
+- Tap **Shift menu** at the top right to pause. In a random shift the same button reads **Random**. The speaker controls work during play.
 
 ### Aim for 700 points
 
@@ -148,7 +175,11 @@ ACA452 and AFR831 are converging at 3,000 ft. The amber ring marks where they wi
 
 Drag **ACA452** straight down to preview a southbound turn. Release while there is still room to turn. The aircraft keeps turning after the warning disappears because the predictor can already see the new route is clear. Another solution is to select **AFR831 → ALT → + → + → Apply** early enough to climb to 4,000 ft.
 
-![Tower traffic warning with both flights converging on the marked location](docs/crossing.png)
+Keep the flights separated for **40 seconds**. An actual loss of separation ends the exercise immediately. The result shows the elapsed time, a tip and buttons for **Retry** and **Practice**.
+
+| Warning | Missed turn |
+| --- | --- |
+| ![Traffic warning on the crossing path](docs/crossing.png) | ![Separation lost after 21 seconds with guidance for the next attempt](docs/drill-result.png) |
 
 The game checks up to 25 seconds ahead, including turns, climbs, descents and takeoffs. Two airborne flights lose separation when they are less than 32 map pixels apart horizontally **and** less than 1,000 ft apart vertically. These are gameplay settings for this map. The predictor checks again on each command and at least every quarter second of play.
 
@@ -161,7 +192,7 @@ Tap the **speaker → Mute**, then **Drills → Runway**. The exercise starts at
 
 ![Muted runway exercise showing two arrivals 11 seconds apart and a hold command](docs/runway-conflict.png)
 
-Both the runway drill and the scored shift permit the early launch. Practice keeps the short-final lockout and previews a conflict when you select a ready departure. The drill extends JBU624's hold automatically if you miss the decision. In the scored shift you manage the remaining flights and must issue a new landing clearance after a hold.
+For a clean result, launch POE348 between **1:20 and 1:22**. A manual recovery after an early launch earns **Spacing restored**. An automatic extension ends the drill with **Hold missed**. Missing the departure window can leave POE348 on the apron for **Departure missed**. In a scored shift you manage the remaining flights and must issue a new landing clearance after a hold.
 
 ## Listen to the pilots
 
@@ -187,7 +218,9 @@ The desktop `--radio-demo` sample plays the voices in this order.
 3. Tap the **speaker** at the top left to open the radio controls. Choose one of five volume levels with **−** and **+**. **Mute** silences the voices and tones while retaining the level and captions. **Replay** queues the current or last call. **×** returns to the flight controls.
 4. Leave an arrival without a landing clearance for 75 seconds to trigger its low-fuel request. The amber symbol, callsign and **Low fuel** message stay visible even when muted. An existing hold finishes normally, but the pilot will decline a new hold. The warning clears at touchdown.
 
-Volume starts at 60% after a reboot. In the six-call queue, newer changes to the same setting for the same aircraft replace pending readbacks. Mayday calls, priority landing readbacks and low-fuel calls take precedence over routine traffic, in that order. Urgent tower warnings interrupt calls immediately. A relevant interrupted call restarts after the warning. Replay recalls pilot messages and stays disabled during a tower warning.
+The first boot starts at 60% volume. The board remembers volume and mute separately from career records and restores them before the opening music. **Unsaved** on the radio panel indicates a storage problem.
+
+In the six-call queue, newer changes to the same setting for the same aircraft replace pending readbacks. Mayday calls, priority landing readbacks and low-fuel calls take precedence over routine traffic, in that order. Urgent tower warnings interrupt calls immediately. A relevant interrupted call restarts after the warning. Replay recalls pilot messages and stays disabled during a tower warning.
 
 ![Radio controls and live callsign](docs/radio.png)
 
@@ -236,7 +269,7 @@ During a hold, approach clearance, runway roll or wait, the status and timer rep
 
 ## Check close aircraft and touch
 
-Hold the **speaker area** at the upper left for 1.5 seconds. Opening diagnostics pauses traffic. Tap **Close pair** to start a fresh exercise with the airborne flights 20 pixels apart. Tap between them with one hand. Choose either callsign from the bottom bar before issuing a command. Reopen diagnostics and press **Restart** to restore the initial traffic.
+In Practice, hold the **speaker area** at the upper left for 1.5 seconds. Opening diagnostics pauses traffic. Tap **Close pair** to start a fresh exercise with the airborne flights 20 pixels apart. Tap between them with one hand. Choose either callsign from the bottom bar before issuing a command. Reopen diagnostics and press **Restart** to restore the initial traffic. Scored shifts hide this reset shortcut.
 
 For the touchscreen check, tap the five cyan targets in order, starting at the upper left and finishing in the centre. **Test speaker** plays a longer two-note chime. Choose **Back to radar** to resume the current exercise.
 
@@ -303,9 +336,13 @@ The 160 ms selection cue and 600 ms speaker check use 48 kHz, 16-bit stereo I2S,
 
 ## Build for the display
 
+See [installation and recovery](INSTALL.md) for step-by-step instructions, the prebuilt flash offsets and how to package a verified local build.
+
 Open this folder as a trusted local sketch in VS Code. In Arduino Maker Workshop's Arduino Home, select **`atc-jc4827w543`** from [sketch.yaml](sketch.yaml). The profile pins the ESP32-S3 platform to 3.3.12, GFX Library for Arduino to 1.7.0 and TAMC_GT911 to 1.0.2. It uses 4 MB flash and OPI PSRAM. **Huge APP** gives the sketch and embedded voices a 3 MiB application partition. This layout uses USB uploads, removes the second OTA slot and changes the SPIFFS area. The NVS partition for career scores stays at the same offset and size. This version targets the capacitive GT911 panel and uses the board's I2S speaker output. No SD card or Wi-Fi is needed.
 
-With AI integration enabled, use the Maker Workshop MCP tools to compile the named profile. Discover the native USB serial port each time the board reconnects. Upload the current build with the same profile and port. An upload replaces the existing firmware. Serial diagnostics at **115200 baud** report frame rate, render and transfer time, heap, PSRAM, selection and commands. Follow `[clear]` for accepted runway commands and `[rwy]` for occupancy and countdowns. Compare the target values in `[command]` with the selected flight's current values in `[atc]`. Touch timing starts at detection and ends after transmitting the updated frame.
+With AI integration enabled, the Maker Workshop MCP tools can compile the named profile. Uploading replaces the existing firmware. The native USB serial port can change when the board reconnects.
+
+Serial diagnostics at **115200 baud** report frame rate, render and transfer time, heap, PSRAM, selection and commands. The `[clear]` lines show accepted runway commands and `[rwy]` shows occupancy and countdowns. The target values in `[command]` can be compared with the selected flight's current values in `[atc]`. Touch timing starts at detection and ends after transmitting the updated frame.
 
 Watch `[drill]` for exercise starts and `[conflict]` for drill warnings, escalation and resolution. During a scored game, `[shift]` shows orders, runway use, completed flights, delays, conflicts and score. The `[wx]` log records visibility and forecast changes. The `wx=` field in each frame-rate report identifies the active view.
 
@@ -333,6 +370,8 @@ Use the mouse to tap, drag and hold. Choose `--home` for the animated airport se
 The tests compare timed flight commands and a hold, takeoff and landing sequence at 15, 30 and 60 FPS. They also check runway availability at the exact 16-second limit and one tick later, queue advancement, closed holding paths, route prediction, touchscreen controls, label placement, partial redraw, WAV parsing, readback order, gain, mute, low fuel, the command queue and both audio cues.
 
 The conflict tests compare the airborne forecast against actual motion in 25 ms steps and exercise the muted controls, warning priority and both runway decisions. Shift tests replay all seven flights with direct and queued departures, compare full and partial redraws through both reports, and check one-tap replay, randomized clearances and an unattended shift.
+
+The release tests check 1,024 generated timetables, perfect randomized runs and replays at three frame rates, every lesson tap, pause and discard controls, drill outcomes and display updates. A desktop NVS substitute exercises old records, interrupted writes, failed reads, random bests and sound settings.
 
 The weather tests compare the forecast to the future live radar with aircraft positions fixed. They check storm detection against rendered pixels, label and warning visibility, partial redraws and visibility after replay. Desktop tests compare portable models of the assembly routines against C++ for clipping, RGB565 blending, all printable glyphs, tile coverage and byte order. The on-board comparison exercises the Xtensa instructions and the actual display driver. Diversion replays exercise manual and assisted turns, the terrain floor, storm entry, separation, runway occupancy and landing at 15, 30 and 60 FPS.
 

@@ -12,7 +12,7 @@ struct Screen {
     bool invalid=true;
     bool reportVisible=false;
     Page visible=Page::Radar;
-    int shownChoice=-1,mapScenario=-1;
+    int shownChoice=-1,mapScenario=-1,shownLesson=0;
     uint32_t shownSkyMs=0;
     uint32_t radioRevision=0;
     Weather weather{};
@@ -20,7 +20,7 @@ struct Screen {
     Benchmarks bench{Weather::hasAssembly()};
     void begin();
     void paint(Controls& ui, bool header=true, bool controls=true, bool hintOnly=false);
-    void testPattern(int target, uint32_t heap, uint32_t psram, bool closePair=false);
+    void testPattern(int target, uint32_t heap, uint32_t psram, bool closePair=false, bool inShift=false);
     void benchmarkPanel(bool updates=false);
 };
 constexpr Point Targets[]={{24,24},{455,24},{455,247},{24,247},{240,136}};

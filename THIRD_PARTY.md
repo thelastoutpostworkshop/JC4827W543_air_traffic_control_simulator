@@ -1,0 +1,15 @@
+# Tower Control credits and notices
+
+The [MIT license](LICENSE) covers the original simulator code. The third-party components below retain their own licenses.
+
+| Component | Use | Source and notices |
+| --- | --- | --- |
+| Arduino-ESP32 3.3.12 | ESP32-S3 core, USB, storage and I2S | [Espressif sources](https://github.com/espressif/arduino-esp32/tree/3.3.12) · [LGPL 2.1 or later](assets/LGPL-2.1.txt) |
+| ESP-IDF | Platform libraries and boot support | [Espressif sources](https://github.com/espressif/esp-idf/tree/b774170ff46) · see individual component notices |
+| GFX Library for Arduino 1.7.0 | NV3041A display | [Arduino_GFX](https://github.com/moononournation/Arduino_GFX) · [BSD notice](assets/GFX-LICENSE.txt) |
+| TAMC_GT911 1.0.2 | Capacitive touch | [GT911](https://github.com/tamctec/gt911-arduino) · [Apache 2.0](assets/GT911-LICENSE.txt) |
+| DejaVu Sans | Rasterized glyphs in `Fonts.cpp` | [DejaVu fonts](https://dejavu-fonts.github.io/) · [font notice](assets/DejaVu-LICENSE.txt) |
+
+The radio bank and optional microSD pack contain speech generated with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) and [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx). The model and runtime are used for asset generation only.
+
+The companion source archive includes the simulator, generated assets, tests and build profile. See [INSTALL.md](INSTALL.md) to rebuild and relink with the platform and libraries.

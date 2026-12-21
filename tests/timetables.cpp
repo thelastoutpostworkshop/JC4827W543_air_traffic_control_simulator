@@ -1,4 +1,5 @@
 #include "../src/gameplay/Shift.h"
+#include "../src/gameplay/Recording.h"
 #include "../src/simulation/Airfield.h"
 #include <algorithm>
 #include <cassert>
@@ -16,11 +17,16 @@ constexpr uint32_t targets[TimetableCount][ShiftCount]={
     {30,12,50,103,86,140,157}
 };
 
-void perfect(int scenario,uint32_t fps,bool queue) {
+void perfect(int scenario,uint32_t fps,bool queue,uint32_t seed=0) {
     Shift s;
     radio::Radio com;
-    s.start(com,scenario);
-    assert(s.scenario==scenario);
+    Recording tape;
+    s.start(com,scenario,seed);
+    assert(s.scenario==scenario && s.seed==seed);
+    auto issue=[&](int id,Order order) {
+        assert(s.issue(id,order,com));
+        tape.record(s.ms,id,order);
+    };
     for (uint32_t frame=0;frame<=180*fps;++frame) {
         const uint32_t time=frame*1000/fps;
         s.advance(time-s.ms,com);
@@ -30,21 +36,21 @@ void perfect(int scenario,uint32_t fps,bool queue) {
         for (int i=0;i<ShiftCount;++i) {
             const Booking& b=s.booking(i);
             const auto& f=s.flights[i];
-            const uint32_t target=1000*targets[scenario][i];
+            const uint32_t target=seed?b.target:1000*targets[scenario][i];
             assert(b.target==target && b.departure==Schedule[i].departure);
-            assert(!std::strcmp(b.code,Schedule[i].code));
+            if (!seed) assert(!std::strcmp(b.code,Schedule[i].code));
             assert((f.state==State::Upcoming)==(time<b.contact));
             if (b.departure) {
                 if (queue && b.target>b.contact) {
-                    if (s.ms==std::max(b.contact,b.target-BookingLeadMs)) {
+                    if (s.ms==std::max(b.contact,b.target-std::min(b.target,BookingLeadMs))) {
                         assert(s.slot(i)==target);
-                        assert(s.issue(i,Order::Queue,com));
+                        issue(i,Order::Queue);
                     } else if (s.ms>=b.contact && s.ms+BookingLeadMs<b.target)
                         assert(s.blocked(i,Order::Queue));
-                } else if (s.ms==target) assert(s.issue(i,Order::Takeoff,com));
+                } else if (s.ms==target) issue(i,Order::Takeoff);
             } else if (s.ms>=((i==FuelFlight?FuelAt:b.contact)+2000) &&
                        f.state==State::Inbound && !s.passWait())
-                assert(s.issue(i,Order::Land,com));
+                issue(i,Order::Land);
 
             if (time>=target) {
                 assert(f.entered==target);
@@ -70,6 +76,63 @@ void perfect(int scenario,uint32_t fps,bool queue) {
         assert(s.score()==completed*100 && !s.delaySeconds && !s.conflicts);
     }
     assert(s.finished() && s.score()==700);
+    if (seed) {
+        Shift replay;
+        tape.start(replay,com,scenario,seed);
+        for (uint32_t frame=1;frame<=180*fps;++frame)
+            tape.advance(replay,com,frame*1000/fps-replay.ms);
+        assert(replay.finished() && replay.score()==700 && tape.played==ShiftCount);
+        assert(!com.active() && !com.pending());
+        for (int i=0;i<ShiftCount;++i) {
+            assert(replay.flights[i].entered==s.flights[i].entered);
+            assert(!std::strcmp(replay.booking(i).code,s.booking(i).code));
+        }
+    }
+}
+
+void randomized(int scenario) {
+    Shift s,retry;
+    radio::Radio com;
+    bool launchBefore=false,launchAfter=false,arrivalBefore=false,arrivalAfter=false,frontier=false;
+    for (uint32_t seed=1;seed<=256;++seed) {
+        s.start(com,scenario,seed);
+        retry.start(com,scenario,seed);
+        for (int i=0;i<ShiftCount;++i) {
+            const auto& b=s.booking(i);
+            const auto& copy=retry.booking(i);
+            assert(b.contact==copy.contact && b.target==copy.target && !std::strcmp(b.code,copy.code));
+            assert(b.contact<=b.target && b.target+RunwayMs<=ShiftMs);
+            assert(b.departure==Schedule[i].departure);
+            assert(!b.departure || b.target-b.contact<=BookingLeadMs);
+            for (int j=0;j<i;++j) {
+                const auto& other=s.booking(j);
+                assert(std::strcmp(b.code,other.code));
+                assert(std::max(b.target,other.target)-std::min(b.target,other.target)>=RunwayMs);
+            }
+            com.clear();
+            com.say(b.code,b.departure?radio::Call::Ready:radio::Call::Inbound);
+            assert(com.active() && !std::strcmp(com.callsign(),b.code));
+            frontier|=!std::strcmp(b.code,"FFT212");
+        }
+        const auto& fuel=s.booking(FuelFlight);
+        assert(!std::strcmp(fuel.code,"UAL385") && fuel.contact<FuelAt && fuel.target>=FuelAt+11000);
+        const auto middle=s.booking(s.atLake()?FuelFlight:2).target;
+        launchBefore|=s.booking(3).target<middle;
+        launchAfter|=s.booking(3).target>middle;
+        arrivalBefore|=s.booking(5).target<s.booking(6).target;
+        arrivalAfter|=s.booking(5).target>s.booking(6).target;
+    }
+    assert(launchBefore && launchAfter && arrivalBefore && arrivalAfter && frontier);
+    for (uint32_t fps:{15u,30u,60u}) {
+        for (uint32_t i=1;i<=8;++i) {
+            perfect(scenario,fps,true,i*0x9e3779b9u);
+            perfect(scenario,fps,false,UINT32_MAX-i+1);
+        }
+    }
+    s.start(com,scenario);
+    assert(!s.seed);
+    for (int i=0;i<ShiftCount;++i)
+        assert(s.booking(i).target==1000*targets[scenario][i]);
 }
 
 void priority(int scenario) {
@@ -124,6 +187,7 @@ void testTimetables() {
     Shift s;
     radio::Radio com;
     for (int scenario=0;scenario<TimetableCount;++scenario) {
+        randomized(scenario);
         for (uint32_t fps:{15u,30u,60u}) {
             perfect(scenario,fps,false);
             perfect(scenario,fps,true);

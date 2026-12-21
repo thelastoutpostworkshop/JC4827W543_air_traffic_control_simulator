@@ -15,6 +15,7 @@ int loadEmbedded() {
 }
 
 void Radio::clear() {
+    suspended=false;
     lake=false;
     speaking_=haveLast_=false;
     hazard_=Alert::None;
@@ -243,7 +244,7 @@ int Radio::sample() {
 
 void Radio::render(cue::Block& out) {
     for (auto& frame:out) {
-        const int pcm=speaking_?sample():0;
+        const int pcm=active()?sample():0;
         const auto value=int16_t(muted?0:pcm*volume/7);
         frame={value,value};
     }

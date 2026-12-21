@@ -6,6 +6,7 @@
 #include "../gameplay/Career.h"
 #include "../gameplay/Recording.h"
 #include "../gameplay/Diversion.h"
+#include "../gameplay/DrillResult.h"
 #include "../graphics/Labels.h"
 
 namespace atc {
@@ -13,6 +14,7 @@ enum class Field { None, Heading, Altitude, Speed };
 enum class Action { None, Changed, Choose, Selected, Issued, Cleared, Drill, ShiftOrder, Menu, Playback, Intro };
 enum class Page { Radar, Home, Career };
 enum class Drill { Practice, Crossing, Runway, Shift, Diversion, Mayday };
+enum class Leave { None, Home, Restart, Practice, Crossing, Runway, Divert, Mayday };
 enum class Dispatch { None, HoldShort, Priority, ToBay, HoldBay, Rejoin, Launch };
 
 constexpr int CloseX=426, ValuesX=126, ValueWidth=100;
@@ -23,7 +25,13 @@ constexpr uint32_t IntroMs=cue::Intro::blocks*1000u*cue::frames/cue::sampleRate;
 constexpr uint32_t SkyPeriodMs=4800;
 constexpr Box PortTab{0,109,240,44}, LakeTab{240,109,240,44};
 constexpr Box DayButton{8,155,228,54}, NightButton{244,155,228,54};
-constexpr Box PracticeHome{8,216,116,48}, CareerHome{130,216,110,48}, StartHome{246,216,226,48};
+constexpr Box CareerHome{10,62,203,43}, LearnHome{8,216,95,48}, PracticeHome{109,216,104,48},
+              RandomHome{219,216,120,48}, StartHome{345,216,127,48};
+constexpr Box PauseResume{14,208,452,51}, PauseHome{14,83,142,49}, PauseRestart{168,83,144,49},
+              PausePractice{324,83,142,49}, PauseCrossing{14,143,106,52}, PauseRunway{129,143,106,52},
+              PauseDivert{244,143,106,52}, PauseMayday{359,143,107,52},
+              KeepShift{14,195,220,58}, DiscardShift{246,195,220,58};
+constexpr Box LessonExit{383,0,97,44}, LessonStart{205,208,261,51}, LessonHome{14,208,179,51};
 constexpr Box CareerBack{12,217,456,47};
 constexpr Box WatchPause{202,220,94,52}, WatchSpeed{296,220,76,52}, WatchExit{372,220,108,52};
 constexpr Box MaydayButton{0,166,Width,54};
@@ -49,6 +57,11 @@ struct Controls {
     int choice=0;
     Career career;
     bool savePending=false,storageOK=true,personalBest=false;
+    bool soundOK=true;
+    uint32_t randomState=1;
+    int lesson=0;
+    Leave pending=Leave::None;
+    DrillResult result{};
     Recording recording;
     bool watching=false,paused=false;
     int speed=4;
@@ -88,7 +101,8 @@ struct Controls {
 
     Controls();
     void reset(bool closePair=false);
-    void startDrill(Drill mode);
+    void startDrill(Drill mode,uint32_t seed=0,bool guided=false);
+    bool shiftPaused() const { return inShift() && drillPanel; }
     bool showSpacing() const {
         return traffic.needsSpacing() && !count && !dragging && edit==Field::None && !vectors;
     }
@@ -110,6 +124,8 @@ private:
 
     Action press(int x,int y,uint32_t now);
     Action menuPress(int x,int y);
+    Action pausePress(int x,int y);
+    Action lessonPress(int x,int y);
     Action playbackPress(int x,int y);
     Action select(int id);
     Action issue();

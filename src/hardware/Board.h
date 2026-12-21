@@ -5,8 +5,9 @@ namespace radio { class Radio; }
 
 namespace board {
 
-// Start after Serial. Only a display failure prevents the demo from running.
+// Both display and touch are required. Captions still work without audio.
 bool begin(radio::Radio& radio);
+void startupError(const char* title,const char* hint);
 
 // Pixels starts at the first requested row, in native RGB565, 480 pixels per row.
 void present(uint16_t *pixels, int y, int rows);
