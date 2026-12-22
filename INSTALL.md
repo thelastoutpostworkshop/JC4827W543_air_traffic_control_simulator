@@ -10,14 +10,14 @@ Choose **one** of the following installation methods. Building and packaging on 
 
 1. Extract the source archive.
 2. Open the folder named `JC4827W543_air_traffic_control_simulator` in VS Code.
-3. Select the **atc-jc4827w543** profile in Arduino Maker Workshop.
+3. Select the **atc-jc4827w543** release profile in Arduino Maker Workshop.
 4. Check that the profile shows **4 MB**, **Huge APP**, **OPI PSRAM** and **Erase Flash disabled**.
 5. Compile the sketch.
 6. Connect the board to a USB data cable when you are ready to replace its firmware.
 7. Select the serial port that appears for this board.
 8. Upload the compiled sketch using the same profile.
 
-The profile pins Arduino-ESP32 3.3.12, GFX Library for Arduino 1.7.0 and TAMC_GT911 1.0.2. During compilation the ESP32 toolchain assembles the Xtensa `.S` files and compiles the C++ sources. The linker combines them into the same application. The generated fonts and voices are included.
+The release profile keeps developer mode off. The optional **atc-jc4827w543-dev** profile adds renderer benchmarks and the **Close pair** test in Practice. Both profiles pin Arduino-ESP32 3.3.12, GFX Library for Arduino 1.7.0 and TAMC_GT911 1.0.2. During compilation the ESP32 toolchain assembles the Xtensa `.S` files and compiles the C++ sources. The linker combines them into the same application. The generated fonts and voices are included.
 
 ## Install the prebuilt firmware
 
@@ -90,8 +90,9 @@ For performance checks, inspect the 115200 baud log during a busy shift. The `[a
 
 ## Rebuild the packages
 
-1. Compile the named profile in Arduino Maker Workshop.
-2. Run `python tools/preview.py --test` in the sketch folder.
-3. Run `python tools/package_release.py --output out/release` with Python 3.9 or later.
+1. Select **atc-jc4827w543** in Arduino Maker Workshop.
+2. Compile the release profile.
+3. Run `python tools/preview.py --test` in the sketch folder.
+4. Run `python tools/package_release.py --output out/release` with Python 3.9 or later.
 
 The packaging tool reads the local build output and checks the profile, sources, flash images and offsets. It creates a firmware ZIP, a source ZIP and archive checksums. The source ZIP removes the workstation's serial port selection. No flashing tool runs during packaging.

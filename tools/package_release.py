@@ -20,6 +20,19 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def release_settings(yaml):
+    # Only inspect the named block in Maker Workshop's plain sketch.yaml format.
+    lines = yaml.splitlines()
+    header = f'  {PROFILE}:'
+    require(lines.count(header) == 1, 'Missing or duplicate release profile')
+    settings = []
+    for line in lines[lines.index(header) + 1:]:
+        if line.strip() and not line.startswith('    '):
+            break
+        settings.append(line.strip())
+    return settings
+
+
 def source_files():
     names = [INO, 'README.md', 'PLAN.md', 'sketch.yaml', 'extras/PortAlder-HD.zip', *GUIDES]
     for pattern in ('src/**/*', 'tests/**/*', 'assets/*.txt', 'docs/*.png', 'tools/*.py'):
@@ -30,7 +43,8 @@ def source_files():
     # Drop only local serial settings. Preserve the board configuration.
     profile = data['sketch.yaml'].decode()
     profile = re.sub(r'^    port(?:_config)?:[^\n]*\n(?:      [^\n]*\n)*', '', profile, flags=re.M)
-    require(PROFILE + ':' in profile and all(v in profile for v in VERSIONS), 'Unexpected profile')
+    release = '\n'.join(release_settings(profile))
+    require(all(v in release for v in VERSIONS), 'Unexpected release dependencies')
     data['sketch.yaml'] = profile.encode()
     return data
 
@@ -38,7 +52,8 @@ def source_files():
 def check_build(build, sources):
     options = json.loads((build / 'build.options.json').read_text(encoding='utf-8'))
     board = options['fqbn']
-    require('fqbn: ' + board in sources['sketch.yaml'].decode(), 'Build and sketch profiles differ')
+    require('fqbn: ' + board in release_settings(sources['sketch.yaml'].decode()),
+            'Build and release profile differ')
     require(board.startswith('esp32:esp32:esp32s3:') and
             {'FlashSize=4M', 'PartitionScheme=huge_app', 'PSRAM=opi', 'EraseFlash=none'}
             <= set(board.split(':')[-1].split(',')), 'Unexpected board or partition layout')
@@ -72,8 +87,9 @@ def firmware(build, version):
         flash[offset:offset + len(blob)] = blob
         data[name] = blob
     require(flash == (build / (INO + '.merged.bin')).read_bytes(), 'Mismatched build artifacts')
-    marker = ('Tower Control / ' + version + ' / ' + PROFILE).encode()
-    require(marker in data['Tower-Control.bin'], 'Firmware version does not match source')
+    # The developer profile shares the release name up to the "-dev" suffix.
+    marker = ('Tower Control / ' + version + ' / ' + PROFILE).encode() + b'\0'
+    require(marker in data['Tower-Control.bin'], 'Expected the release profile and current source version')
     parts = {}
     for offset in range(0x8000, 0x9000, 32):
         magic, kind, sub, start, size, label = unpack_from('<HBBII16s', flash, offset)

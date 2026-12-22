@@ -337,8 +337,13 @@ void test(Screen screen) {
     testRush();
     testAlerts();
     testControls();
+    constexpr Box checks[]={SpeakerButton,BackButton,
+#if ATC_DEVELOPER_MODE
+                            PairButton,BenchButton,
+#endif
+    };
     for (Point target : Targets) {
-        for (Box b : {SpeakerButton,PairButton,BackButton,WxCppButton,WxAsmButton,BenchButton})
+        for (Box b : checks)
             assert(!b.contains(int(target.x),int(target.y),23));
     }
     std::vector<Color> baseline(Width*Height);
@@ -346,13 +351,24 @@ void test(Screen screen) {
     std::vector<Color> saved(Width*Height);
     TileHistory history{saved.data()};
     Screen reference{baseline.data(),screen.map};
+    const auto defaults=screen.renderModes();
+    const bool fast=Weather::hasAssembly();
+    assert(defaults.canvas.graphics==fast && defaults.canvas.text==fast);
+    assert(defaults.packed==fast && defaults.combined==fast);
+    assert(defaults.weather==(fast?WxRenderer::Hybrid:WxRenderer::Cpp));
+    assert(defaults.tiles==(fast?TileMode::Asm:TileMode::All));
+#if ATC_DEVELOPER_MODE
     for (const auto& row:screen.bench.rows) assert(row.fast==Weather::hasAssembly());
     assert(screen.bench.tiles.mode==(Weather::hasAssembly()?TileMode::Asm:TileMode::All));
     screen.bench=Benchmarks{true};
+    const auto optimized=screen.renderModes();
+    assert(optimized.canvas.graphics && optimized.canvas.text && optimized.packed && optimized.combined);
+    assert(optimized.weather==WxRenderer::Hybrid && optimized.tiles==TileMode::Asm);
+#endif
     Controls ui;
     auto checkFrame=[&](bool header,bool footer,bool hintOnly=false) {
         screen.paint(ui,header,footer,hintOnly);
-        history.present(screen.frame,screen.changed,screen.bench.tiles.mode,true,
+        history.present(screen.frame,screen.changed,TileMode::Asm,true,
                         [](const Color* frame,int x,int y,int w,int h,bool) {
             assert(x>=0 && y>=0 && x+w<=Width && y+h<=Height && h<=16);
             for(int row=y;row<y+h;++row) {
@@ -459,8 +475,10 @@ void test(Screen screen) {
     checkFrame(false,true);
     for (int k=0;k<=5;++k) screen.testPattern(k,120000,7100000);
     // Like RadarApp::showTest, these full-screen writes bypass the tile sender.
+#if ATC_DEVELOPER_MODE
     screen.benchmarkPanel();
     screen.benchmarkPanel(true);
+#endif
     history.invalidate();
     std::fill(panel.begin(),panel.end(),0);
     ui.cancel();
@@ -623,8 +641,11 @@ int main(int argc,char** argv) {
         }
         ui.advance(ms-previous);
         previous=ms;
+#if ATC_DEVELOPER_MODE
         if (selected>=9) screen.benchmarkPanel(selected==10);
-        else if (selected>=FlightCount) screen.testPattern(selected-FlightCount,165888,7602176);
+        else
+#endif
+        if (selected>=FlightCount) screen.testPattern(selected-FlightCount,165888,7602176);
         else {
             if (!ui.inShift()) ui.selected=selected;
             ui.sample(x>=0,x,y,ms);

@@ -80,6 +80,7 @@ void transferPacking() {
     assert(!packTransfer(nullptr,frame.data(),{0,0,16,16}));
 }
 
+#if ATC_DEVELOPER_MODE
 void comparisons() {
     Benchmarks suite{true};
     Pixels map(count,0x46ab),frame(count),scratch(count);
@@ -145,12 +146,16 @@ void comparisons() {
     suite.compareTiles(TileMode::Asm,frame.data(),history,now,transmit);
     assert(suite.tiles.mode==TileMode::All && suite.tiles.status==Status::NoMemory);
 }
+#endif
 } // namespace
 
 void testCanvas() {
     for (CanvasModes m:{CanvasModes{true,false},CanvasModes{false,true},CanvasModes{true,true}})
         canvasParity(m);
     transferPacking();
+#if ATC_DEVELOPER_MODE
     comparisons();
-    fprintf(stderr,"Passed RGB565, text, tile damage, transfer byte order and benchmark controls.\n");
+    fprintf(stderr,"Passed developer benchmark controls.\n");
+#endif
+    fprintf(stderr,"Passed RGB565, text, tile damage and transfer byte order.\n");
 }

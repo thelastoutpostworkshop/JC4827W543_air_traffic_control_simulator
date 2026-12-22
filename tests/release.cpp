@@ -11,12 +11,24 @@ void testRelease() {
     using Pixels=std::vector<Color>;
     Pixels pixels(Width*Height),map(pixels),panel(pixels),full(pixels),background(pixels);
     Screen screen{pixels.data(),map.data()},reference{full.data(),background.data()};
-    // The diagnostics reset shortcut must disappear during a scored shift.
     reference.testPattern(0,0,0);
+    assert(full[Width*Targets[0].y+Targets[0].x]==rgb(0x40dcff));
+    assert(full[Width*50+70]==rgb(0xff0000));
+#if ATC_DEVELOPER_MODE
+    // The diagnostics reset shortcut must disappear during a scored shift.
     const int pair=(PairButton.y+5)*Width+PairButton.x+5;
     const auto button=full[pair];
     reference.testPattern(0,0,0,false,true);
     assert(full[pair]!=button && full[pair]==full[0]);
+#else
+    // Public diagnostics have no benchmark entry or exercise reset.
+    assert(full[Width*10+300]==full[0] && full[Width*245+240]==full[0]);
+    const auto practice=full;
+    reference.testPattern(0,0,0,true,true);
+    assert(full==practice);
+#endif
+    reference.testPattern(5,0,0);
+    for (Point p:Targets) assert(full[int(p.y)*Width+int(p.x)]==rgb(0x60e5b1));
     Controls ui;
     auto refresh=[&](bool changed) {
         screen.paint(ui,changed,changed);

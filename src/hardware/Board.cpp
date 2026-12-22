@@ -216,6 +216,7 @@ void presentTileRun(const uint16_t* frame, int x, int y, int w, int h, bool fast
   display.draw16bitRGBBitmap(x,y,strip,w,h);
 }
 
+#if ATC_DEVELOPER_MODE
 bool checkTransfer(const uint16_t* frame, int x, int y, int w, int h) {
   if (!atc::packTransfer(strip,frame,{x,y,w,h})) return false;
   const auto* wire=reinterpret_cast<const uint8_t*>(strip);
@@ -227,6 +228,8 @@ bool checkTransfer(const uint16_t* frame, int x, int y, int w, int h) {
   }
   return true;
 }
+
+#endif
 
 bool touch(int &x, int &y) {
   if (!touchReady) {

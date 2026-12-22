@@ -587,14 +587,27 @@ void aircraft(Canvas& g,const Controls& ui,int id,bool active) {
 }
 } // namespace
 
+RenderModes Screen::renderModes() const {
+#if ATC_DEVELOPER_MODE
+    return {bench.modes(),bench.rows[Benchmarks::WeatherScan].fast?WxRenderer::Hybrid:WxRenderer::Cpp,
+            bench.rows[Benchmarks::Display].fast,bench.rows[Benchmarks::Restore].fast,bench.tiles.mode};
+#else
+    // All six optimized paths share the ESP32-S3 assembly guard.
+    const bool fast=Weather::hasAssembly();
+    return {{fast,fast},fast?WxRenderer::Hybrid:WxRenderer::Cpp,fast,fast,
+            fast?TileMode::Asm:TileMode::All};
+#endif
+}
+
 void Screen::begin() {
-    Canvas background(map,nullptr,bench.modes());
+    Canvas background(map,nullptr,renderModes().canvas);
     drawMap(background);
     mapScenario=0;
     invalid=true;
 }
 
 void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
+    const auto modes=renderModes();
     if (ui.page!=visible) {
         invalid=true;
         visible=ui.page;
@@ -606,7 +619,7 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
         // Follow every frame during the climb, then halve the work at idle.
         const uint32_t ms=ui.homeMs<IntroMs?ui.homeMs:IntroMs+(ui.homeMs-IntroMs)/60*60;
         if (invalid || shownChoice!=ui.choice) {
-            Canvas full(frame,nullptr,bench.modes());
+            Canvas full(frame,nullptr,modes.canvas);
             drawMenu(full,ui);
             changed.mark(0,0,Width,Height);
             previous=Damage{};
@@ -629,7 +642,7 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
             previous=Damage{};
         }
         shownSkyMs=ms;
-        Canvas sky(frame,&previous,bench.modes());
+        Canvas sky(frame,&previous,modes.canvas);
         sky.clip(0,PortTab.y);
         animateSky(sky,ui.choice,ms);
         for (int i=0;i<Damage::bands;++i) changed.bits[i]|=previous.bits[i];
@@ -638,7 +651,7 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
     if (ui.shiftPaused() || ui.lesson==5 || ui.result.finished()) {
         changed=Damage{};
         if (reportVisible && !invalid && !drawBar) return;
-        Canvas full(frame,nullptr,bench.modes());
+        Canvas full(frame,nullptr,modes.canvas);
         if (ui.shiftPaused()) pauseMenu(full,ui);
         else if (ui.lesson) lessonPrompt(full,ui.lesson);
         else drawDrillResult(full,ui.result);
@@ -651,7 +664,7 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
         changed=Damage{};
         if (reportVisible && !invalid) return;
         const Shift& s=ui.shift;
-        Canvas full(frame,nullptr,bench.modes());
+        Canvas full(frame,nullptr,modes.canvas);
         const int best=s.seed?ui.career.randomBest[s.scenario]:ui.career.best[s.scenario];
         drawReport(full,{s.score(),s.completed,s.delaySeconds,s.conflicts,s.headline(),s.advice(),
                          s.scenario,best,ui.personalBest,ui.storageOK,s.seed!=0});
@@ -674,7 +687,7 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
     }
     const int scenario=ui.inShift()?ui.shift.scenario:0;
     if (scenario!=mapScenario) {
-        Canvas background(map,nullptr,bench.modes());
+        Canvas background(map,nullptr,modes.canvas);
         drawMap(background,scenario);
         mapScenario=scenario;
         invalid=true;
@@ -690,13 +703,12 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
     // Composite only the tile runs uncovered by moving aircraft or by
     // the current weather scan. Never write weather into the static map.
     weather.update(ui.weatherTime(ui.weatherAhead?ForecastMs:0),ui.weather,previous,scenario);
-    const auto renderer=bench.rows[Benchmarks::WeatherScan].fast?WxRenderer::Hybrid:WxRenderer::Cpp;
     previous.visit([&](Box b) {
-        weather.restore(frame,map,b,renderer,bench.rows[Benchmarks::Restore].fast);
+        weather.restore(frame,map,b,modes.weather,modes.combined);
     });
     changed=previous;
     previous=Damage{};
-    Canvas g(frame,&previous,bench.modes());
+    Canvas g(frame,&previous,modes.canvas);
     g.clip(MapTop,MapBottom);
     const int selected=ui.selected;
     const int occupied=ui.inShift()?ui.shift.occupant():ui.traffic.occupant();
@@ -742,7 +754,7 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
         maydayMenu(g);
     }
     for (int i=0;i<Damage::bands;++i) changed.bits[i]|=previous.bits[i];
-    Canvas chrome(frame,nullptr,bench.modes());
+    Canvas chrome(frame,nullptr,modes.canvas);
     const bool radioChanged=radioRevision!=ui.com.revision;
     radioRevision=ui.com.revision;
     if (ui.watching && drawBar) drawHeader=true;
@@ -773,6 +785,7 @@ void Screen::paint(Controls& ui, bool drawHeader, bool drawBar, bool hintOnly) {
     }
 }
 
+#if ATC_DEVELOPER_MODE
 namespace {
 void frameUpdates(Canvas& g,const Benchmarks& bench) {
     using Status=Benchmarks::Status;
@@ -850,14 +863,20 @@ void Screen::benchmarkPanel(bool updates) {
     g.roundRect(ResumeButton,7,rgb(0x066885));
     centered(g,ResumeButton,250,"Back to radar",Font::Bold,white);
 }
+#endif
 
-void Screen::testPattern(int target, uint32_t heap, uint32_t psram, bool closePair, bool inShift) {
+void Screen::testPattern(int target, uint32_t heap, uint32_t psram,
+                         [[maybe_unused]] bool closePair, [[maybe_unused]] bool inShift) {
     invalid=true;
     Canvas g(frame);
     g.rect({0,0,Width,Height},panel);
     g.text(60,27,"Display & touch",Font::Title,white);
+#if ATC_DEVELOPER_MODE
     g.roundRect(BenchButton,7,rgb(0x066885));
     centered(g,BenchButton,27,"Benchmarks",Font::Bold,white);
+#else
+    g.text(420-g.measure("Hardware check",Font::Body),26,"Hardware check",Font::Body,soft);
+#endif
     constexpr Color swatches[]={rgb(0xff0000),rgb(0x00ff00),rgb(0x0000ff),
         cyan,rgb(0xff00ff),rgb(0xffff00),white,rgb(0x808080),rgb(0)};
     for (int i=0;i<9;++i) g.rect({60+i*40,47,40,26},swatches[i]);
@@ -869,41 +888,28 @@ void Screen::testPattern(int target, uint32_t heap, uint32_t psram, bool closePa
         g.line(p.x-10,p.y,p.x+10,p.y,c);
         g.line(p.x,p.y-10,p.x,p.y+10,c);
     }
-    char text[80];
-    auto centerText=[&](int y,const char* s,Color c) {
-        g.text((Width-g.measure(s,Font::Bold))/2,y,s,Font::Bold,c);
+    char text[48];
+    auto memory=[&](int x,const char* label,uint32_t bytes) {
+        const Box area{x,102,140,56};
+        centered(g,area,119,label,Font::Body,soft);
+        snprintf(text,sizeof(text),"%lu KiB",(unsigned long)(bytes/1024));
+        centered(g,area,148,text,Font::Title,white);
     };
-    using Status=Benchmarks::Status;
-    const auto& wxBench=bench.rows[Benchmarks::WeatherScan];
-    auto renderer=[&](Box b,bool fast,const char* name,uint32_t us) {
-        const bool active=fast==wxBench.fast;
-        const bool available=Weather::hasAssembly();
-        g.roundRect(b,8,active?cyan:edge);
-        g.roundRect({b.x+2,b.y+2,b.w-4,b.h-4},6,active?rgb(0x104658):rgb(0x142d40));
-        const char* detail=available?"Tap to compare":"ESP32-S3 only";
-        if (wxBench.status==Status::Matched) {
-            snprintf(text,sizeof(text),"%lu us / scan",(unsigned long)us);
-            detail=text;
-        } else if (wxBench.status==Status::Mismatch) detail="Pixel mismatch";
-        else if (wxBench.status==Status::NoMemory) detail="Low PSRAM";
-        g.text(b.x+(b.w-g.measure(name,Font::Bold))/2,b.y+21,name,Font::Bold,active?cyan:white);
-        g.text(b.x+(b.w-g.measure(detail,Font::Body))/2,b.y+42,detail,Font::Body,
-               wxBench.status==Status::Mismatch || wxBench.status==Status::NoMemory?amber:soft);
-    };
-    renderer(WxCppButton,false,"WX C++",wxBench.baseUs);
-    renderer(WxAsmButton,true,"WX ASM",wxBench.fastUs);
+    memory(60,"Free heap",heap);
+    memory(280,"Free PSRAM",psram);
     if (target<5) snprintf(text,sizeof(text),"Tap the cyan target  %d / 5",target+1);
     else snprintf(text,sizeof(text),"All five targets passed");
-    centerText(183,text,target<5?white:green);
-    snprintf(text,sizeof(text),"Heap %lu KiB    PSRAM %lu KiB free",
-             (unsigned long)(heap/1024),(unsigned long)(psram/1024));
-    centerText(208,text,soft);
+    centered(g,{0,0,Width,Height},185,text,Font::Bold,target<5?white:green);
+    for (int i=0;i<5;++i)
+        g.roundRect({153+36*i,199,30,5},2,i<target?green:i==target?cyan:edge);
     auto button=[&](Box b,const char* label,Color color) {
         g.roundRect(b,8,color);
         g.text(b.x+(b.w-g.measure(label,Font::Bold))/2,b.y+27,label,Font::Bold,white);
     };
     button(SpeakerButton,"Test speaker",rgb(0x066885));
+#if ATC_DEVELOPER_MODE
     if (!inShift) button(PairButton,closePair?"Restart":"Close pair",rgb(0x21465b));
+#endif
     button(BackButton,"Back to radar",rgb(0x21465b));
 }
 } // namespace atc

@@ -12,7 +12,9 @@ constexpr uint32_t FrameUs=1000000/30;
 constexpr size_t BytesPerRow=Width*sizeof(Color);
 constexpr const char* tileNames[]={"all","C++","ASM"};
 
+#if ATC_DEVELOPER_MODE
 uint32_t benchmarkClock() { return micros(); }
+#endif
 
 Color* allocateFrame() {
     return static_cast<Color*>(heap_caps_aligned_alloc(16,BytesPerRow*Height,
@@ -23,7 +25,7 @@ Color* allocateFrame() {
 void RadarApp::begin() {
     const uint32_t waiting=millis();
     while (!Serial && millis()-waiting<900) delay(10);
-    Serial.println("\n[atc] Tower Control / " ATC_VERSION " / atc-jc4827w543");
+    Serial.println("\n[atc] Tower Control / " ATC_VERSION " / " ATC_BUILD_PROFILE);
     ui_.randomState=esp_random();
     ui_.soundOK=logbook::loadSound(ui_.com.volume,ui_.com.muted);
     Serial.printf("[sound] load=%s volume=%d muted=%d\n",ui_.soundOK?"ok":"failed",
@@ -42,8 +44,10 @@ void RadarApp::begin() {
     }
     history_.pixels=allocateFrame();
     if (!history_.pixels) {
+#if ATC_DEVELOPER_MODE
         screen_.bench.tiles.mode=TileMode::All;
         screen_.bench.tiles.status=Benchmarks::Status::NoMemory;
+#endif
         Serial.println("[tiles] No history buffer. Sending all queued tiles.");
     }
     ui_.storageOK=logbook::load(ui_.career);
@@ -67,9 +71,9 @@ void RadarApp::refresh(bool controls, bool hintOnly) {
     const uint32_t start=micros(), elapsed=ui_.elapsed();
     screen_.paint(ui_,elapsed/1000!=drawnMs_/1000,controls,hintOnly);
     paintUs_+=micros()-start;
-    const bool packed=screen_.bench.rows[Benchmarks::Display].fast;
-    const auto sent=history_.present(screen_.frame,screen_.changed,screen_.bench.tiles.mode,
-                                     packed,board::presentTileRun);
+    const auto modes=screen_.renderModes();
+    const auto sent=history_.present(screen_.frame,screen_.changed,modes.tiles,
+                                     modes.packed,board::presentTileRun);
     queuedTiles_+=screen_.changed.count();
     sentTiles_+=sent.count();
     drawnMs_=elapsed;
@@ -82,12 +86,17 @@ void RadarApp::refresh(bool controls, bool hintOnly) {
 void RadarApp::showTest() {
     // Diagnostics bypasses the tile sender and may borrow the history buffer.
     history_.invalidate();
+#if ATC_DEVELOPER_MODE
     if (page_==Diagnostics::Touch)
         screen_.testPattern(target_,ESP.getFreeHeap(),ESP.getFreePsram(),closePair_,ui_.inShift());
     else screen_.benchmarkPanel(page_==Diagnostics::Updates);
+#else
+    screen_.testPattern(target_,ESP.getFreeHeap(),ESP.getFreePsram());
+#endif
     board::present(screen_.frame,0,Height);
 }
 
+#if ATC_DEVELOPER_MODE
 void RadarApp::runTileBenchmark(TileMode mode) {
     if (!Weather::hasAssembly()) return;
     auto& bench=screen_.bench;
@@ -146,7 +155,20 @@ void RadarApp::runBenchmark(Benchmarks::Test test,bool fast) {
     showTest();
 }
 
+#endif
+
+void RadarApp::resumeRadar() {
+    target_=-1;
+    ignoreContact_=true;
+    refresh(true);
+    lastMs_=millis();
+    resetStats(lastMs_);
+    nextFrameUs_=micros()+FrameUs;
+    Serial.println("[test] Back to radar");
+}
+
 void RadarApp::testTap(int x,int y) {
+#if ATC_DEVELOPER_MODE
     if (page_!=Diagnostics::Touch) {
         if (TouchButton.contains(x,y)) {
             page_=Diagnostics::Touch;
@@ -177,33 +199,29 @@ void RadarApp::testTap(int x,int y) {
                 return;
             }
         }
-        if (!ResumeButton.contains(x,y)) return;
-    } else if (BenchButton.contains(x,y)) {
+        if (ResumeButton.contains(x,y)) {
+            page_=Diagnostics::Touch;
+            resumeRadar();
+        }
+        return;
+    }
+    if (BenchButton.contains(x,y)) {
         page_=Diagnostics::Renderers;
         showTest();
         return;
-    } else if (SpeakerButton.contains(x,y)) {
-        board::testSpeaker();
-        return;
-    } else if (WxCppButton.contains(x,y) || WxAsmButton.contains(x,y)) {
-        runBenchmark(Benchmarks::WeatherScan,WxAsmButton.contains(x,y));
+    }
+    if (!ui_.inShift() && PairButton.contains(x,y)) {
+        closePair_=!closePair_;
+        ui_.reset(closePair_);
+        Serial.println(closePair_?"[test] 20 px pair":"[test] Normal traffic");
+        resumeRadar();
         return;
     }
-    const bool resetPair=page_==Diagnostics::Touch && !ui_.inShift() && PairButton.contains(x,y);
-    if (page_!=Diagnostics::Touch || BackButton.contains(x,y) || resetPair) {
-        if (resetPair) {
-            closePair_=!closePair_;
-            ui_.reset(closePair_);
-            Serial.println(closePair_?"[test] 20 px pair":"[test] Normal traffic");
-        }
-        page_=Diagnostics::Touch;
-        target_=-1;
-        ignoreContact_=true;
-        refresh(true);
-        lastMs_=millis();
-        resetStats(lastMs_);
-        nextFrameUs_=micros()+FrameUs;
-        Serial.println("[test] Back to radar");
+#endif
+    if (SpeakerButton.contains(x,y)) {
+        board::testSpeaker();
+    } else if (BackButton.contains(x,y)) {
+        resumeRadar();
     } else if (target_<5) {
         const int dx=x-int(Targets[target_].x),dy=y-int(Targets[target_].y);
         const bool hit=dx*dx+dy*dy<=23*23;
@@ -238,17 +256,17 @@ void RadarApp::logStats(uint32_t now) {
             frames_?0.001f*totalFrameUs_/frames_:0.f,0.001f*maxFrameUs_);
     } else if (frames_) {
         const Flight* f=ui_.selected<0?nullptr:&ui_.traffic.flights[ui_.selected];
-        const auto& modes=screen_.bench.rows;
+        const auto modes=screen_.renderModes();
         Serial.printf("[atc] time=%lu ms flight=%s hdg=%d alt=%d spd=%d fps=%.1f draw+send=%.1f ms max=%.1f ms heap=%lu psram=%lu wx=%s renderer=%s paint=%.2f ms send=%.2f ms gfx=%s text=%s tx=%s tiles=%s sent=%lu/%lu restore=%s\n",
             (unsigned long)drawnMs_,f?f->callsign:"none",f?f->heading():0,f?f->altitudeFt:0,f?f->speedKt:0,
             1000.0f*frames_/interval,0.001f*totalFrameUs_/frames_,0.001f*maxFrameUs_,
             (unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram(),
             !ui_.weather?"off":ui_.weatherAhead?"+30s":"live",
-            modes[Benchmarks::WeatherScan].fast?"ASM":"C++",
+            modes.weather==WxRenderer::Hybrid?"ASM":"C++",
             0.001f*paintUs_/frames_,0.001f*(totalFrameUs_-paintUs_)/frames_,
-            modes[Benchmarks::Graphics].fast?"ASM":"C++",modes[Benchmarks::Text].fast?"ASM":"C++",
-            modes[Benchmarks::Display].fast?"packed":"standard",tileNames[int(screen_.bench.tiles.mode)],
-            (unsigned long)sentTiles_,(unsigned long)queuedTiles_,modes[Benchmarks::Restore].fast?"combined":"separate");
+            modes.canvas.graphics?"ASM":"C++",modes.canvas.text?"ASM":"C++",
+            modes.packed?"packed":"standard",tileNames[int(history_.pixels?modes.tiles:TileMode::All)],
+            (unsigned long)sentTiles_,(unsigned long)queuedTiles_,modes.combined?"combined":"separate");
         if (ui_.inShift()) {
             const auto& s=ui_.shift;
             const int busy=s.occupant();
@@ -365,7 +383,9 @@ void RadarApp::update() {
                     !ui_.weather?"off":ui_.weatherAhead?"+30s":"live",
                     (unsigned long)ui_.elapsed(),(unsigned long)(micros()-detected));
             if (action==Action::Drill) {
+#if ATC_DEVELOPER_MODE
                 closePair_=false;
+#endif
                 if (ui_.inShift())
                     Serial.printf("[shift] %s %s seed=%lu guided=%d\n",airportName(ui_.shift.scenario),
                         shiftName(ui_.shift.scenario),(unsigned long)ui_.shift.seed,int(ui_.lesson!=0));

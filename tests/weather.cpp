@@ -80,6 +80,7 @@ void compareRestoration() {
     }
 }
 
+#if ATC_DEVELOPER_MODE
 void benchmarkControls() {
     Pixels map(Width*Height,rgb(0x294261)),frame(map.size()),scratch(map.size());
     Benchmarks suite;
@@ -113,6 +114,7 @@ void benchmarkControls() {
     });
     assert(bench.status==Status::Mismatch && !bench.fast);
 }
+#endif
 
 void stormCores() {
     Weather w;
@@ -191,16 +193,20 @@ Pixels withoutWeather(Controls ui,const Pixels& wet) {
 void testWeather() {
     compareRenderers();
     compareRestoration();
+#if ATC_DEVELOPER_MODE
     benchmarkControls();
+#endif
     stormCores();
     runwayCoverage();
     Controls ui;
     Pixels frame(Width*Height),map(Width*Height),panel(Width*Height);
     Screen screen{frame.data(),map.data()};
     screen.begin();
+#if ATC_DEVELOPER_MODE
     // Exercise hybrid partial redraws against fresh C++ reference frames.
     screen.bench.rows[Benchmarks::WeatherScan].fast=true;
     screen.bench.rows[Benchmarks::Restore].fast=true;
+#endif
     uint32_t previous=0;
     auto draw=[&](bool bar) {
         screen.paint(ui,ui.elapsed()/1000!=previous/1000,bar);

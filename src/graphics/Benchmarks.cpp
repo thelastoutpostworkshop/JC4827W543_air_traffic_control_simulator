@@ -1,4 +1,5 @@
 #include "Benchmarks.h"
+#if ATC_DEVELOPER_MODE
 #include "Weather.h"
 #include <cstring>
 #include <iterator>
@@ -168,3 +169,4 @@ void Benchmarks::compareTiles(TileMode requested,const Color* frame,TileHistory&
     for (int k=0;k<3;++k) tiles.us[k]=elapsed[k]/Runs;
 }
 } // namespace atc
+#endif

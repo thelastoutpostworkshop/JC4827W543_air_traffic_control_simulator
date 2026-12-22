@@ -11,7 +11,7 @@ SIZE = (480, 272)
 FLIGHTS = {"none": -1, "ACA452": 0, "WJA217": 1, "AFR831": 2, "check": 3, "bench": 9, "updates": 10}
 
 
-def build():
+def build(developer=False):
     out = ROOT / "out"
     out.mkdir(exist_ok=True)
     compiler = shutil.which("g++") or shutil.which("clang++")
@@ -23,9 +23,12 @@ def build():
         compiler, target = "g++", "out/radar"
     else:
         raise SystemExit("Install a C++17 compiler (g++ or clang++) to build the preview.")
+    if developer:
+        target = target.replace("out/radar", "out/radar-dev")
     sources = [p.relative_to(ROOT).as_posix() for folder in ("graphics", "simulation", "input", "audio", "gameplay")
                for p in sorted((ROOT / "src" / folder).glob("*.cpp"))]
     subprocess.run([*launcher, compiler, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Itests/stubs",
+                    f"-DATC_DEVELOPER_MODE={int(developer)}",
                     "src/hardware/Logbook.cpp", "tests/storage.cpp", "tests/drill_results.cpp", "tests/release.cpp",
                     "tests/desktop.cpp", "tests/traffic.cpp", "tests/runway.cpp", "tests/wave.cpp", "tests/radio.cpp",
                     "tests/rush.cpp", "tests/separation.cpp", "tests/shift.cpp",
@@ -95,6 +98,7 @@ def interactive(proc, ms, selected):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--developer", action="store_true", help="Include renderer benchmarks and diagnostics tools")
     parser.add_argument("--test", action="store_true", help="Run the scene checks and exit")
     parser.add_argument("--snapshot", type=Path, help="Write a PNG instead of opening a window")
     samples = parser.add_mutually_exclusive_group()
@@ -109,7 +113,9 @@ def main():
     args = parser.parse_args()
     if args.ms < 0:
         parser.error("--ms must be non-negative")
-    exe = build()
+    if not args.developer and (args.close_pair or args.flight in ("bench", "updates")):
+        parser.error("Use --developer for the close pair and benchmark screens")
+    exe = build(args.developer)
     if args.test:
         subprocess.run([*exe, "--test"], cwd=ROOT, check=True)
         return

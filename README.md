@@ -273,15 +273,46 @@ The approach takes 12–32 seconds depending on the aircraft's position and head
 
 During a hold, approach clearance, runway roll or wait, the status and timer replace manual controls. Near a sector boundary, **Auto return** briefly locks heading to keep practice traffic on the map. Motion uses a 25 ms simulation step independent of rendering and sound.
 
-## Check close aircraft and touch
+## Check the display, touch and speaker
 
-In Practice, hold the **speaker area** at the upper left for 1.5 seconds. Opening diagnostics pauses traffic. Tap **Close pair** to start a fresh exercise with the airborne flights 20 pixels apart. Tap between them with one hand. Choose either callsign from the bottom bar before issuing a command. Reopen diagnostics and press **Restart** to restore the initial traffic. Scored shifts hide this reset shortcut.
+1. Open **Practice**.
+2. Hold the **speaker area** at the upper left for 1.5 seconds to pause traffic.
+3. Check the colour bars and grayscale gradient.
+4. Tap the five cyan targets in order, starting at the upper left and finishing in the centre.
+5. Tap **Test speaker** to play a two-note chime.
+6. Choose **Back to radar** to resume the exercise.
 
-For the touchscreen check, tap the five cyan targets in order, starting at the upper left and finishing in the centre. **Test speaker** plays a longer two-note chime. Choose **Back to radar** to resume the current exercise.
+The diagnostics screen also shows free heap and PSRAM.
 
-## Compare graphics, text and display transfers
+## Developer mode
 
-On every boot, the ESP32-S3 selects **ASM** for Weather, Graphics and Text, **Packed** for Display, **Smart ASM** for Display tiles and **Combined** for Map + weather. These settings apply from the first frame. Benchmarks run only when requested.
+Developer mode is off by default. The two Arduino Maker Workshop profiles in [sketch.yaml](sketch.yaml) set `ATC_DEVELOPER_MODE` through `build_properties`. When the flag is omitted, [src/BuildConfig.h](src/BuildConfig.h) defaults to `0`.
+
+| Profile | Mode | Diagnostics |
+| --- | --- | --- |
+| `atc-jc4827w543` | Release (`0`) | Display, touch, speaker and memory checks |
+| `atc-jc4827w543-dev` | Developer (`1`) | All release checks plus **Benchmarks** and the **Close pair** test in Practice |
+
+1. Select the desired profile in Arduino Maker Workshop.
+2. Compile the sketch.
+
+Before [packaging a release](INSTALL.md#rebuild-the-packages), switch back to `atc-jc4827w543`.
+Compile the release profile again.
+
+Both profiles start the ESP32-S3 with **ASM** for Weather, Graphics and Text, **Packed** for Display, **Smart ASM** for Display tiles and **Combined** for Map + weather. The following tests require the developer profile.
+
+### Check close aircraft and touch
+
+1. Open diagnostics in **Practice**.
+2. Tap **Close pair** to start a fresh exercise with the airborne flights 20 pixels apart.
+3. Tap between the two aircraft.
+4. Choose either callsign from the bottom bar before issuing a command.
+5. Reopen diagnostics.
+6. Tap **Restart** to restore the initial traffic.
+
+Scored shifts hide this reset shortcut.
+
+### Compare graphics, text and display transfers
 
 1. Open **Practice**.
 2. Hold the speaker area for 1.5 seconds to pause the exercise.
@@ -321,18 +352,15 @@ The tile test changes 11 of 54 tiles in a saved copy of the diagnostics screen. 
 
 Each test warms up once and measures six passes per choice. **Renderers** returns to the first page. Changing Display or Weather clears the associated timings. The serial log reports `[tile-bench]` and `[restore-bench]`. During play, `tiles=` gives the comparison mode, `sent=` shows tiles sent versus queued in that reporting interval and `restore=` identifies the map path. The `send` time includes filtering and history updates.
 
-## Compare C++ and assembly weather rendering
+### Compare C++ and assembly weather rendering
 
-1. Open **Practice** on the ESP32-S3.
-2. Hold the speaker area for 1.5 seconds to pause traffic.
-3. Tap **WX C++** or **WX ASM** to benchmark both renderers. The cyan outline shows the active choice.
-4. Choose **Back to radar** to resume.
+1. Open **Benchmarks** as described above.
+2. Tap **C++** or **ASM** in the **Weather** row to time both renderers.
+3. Choose **Back to radar** to resume.
 
-The choice applies to live and forecast weather across exercises until you change it or restart the board. The ESP32-S3 starts with **WX ASM** selected. A lower time in microseconds per scan is faster.
+The cyan outline shows the active choice. It applies to live and forecast weather across exercises until you change it or restart the board. A lower time in microseconds per scan is faster.
 
 The comparison uses the cached airport map and three fixed Port Alder storm snapshots at 0, 30 and 60 seconds. After a warm-up, each renderer draws six full weather overlays. The order and destination buffers swap for the second pass over each snapshot. The timer excludes copying the map, checking pixels and sending the screen. A pixel mismatch or insufficient temporary PSRAM leaves C++ active.
-
-The two weather shortcuts and the **Weather** row on the Benchmarks screen share the same selection and results.
 
 The [Xtensa routine](src/graphics/WeatherPairs.S) interpolates storm intensity and blends RGB565 pixels in pairs. C++ handles the fade behind the compass and any unpaired edge pixels. The flight model, hazard checks and storm data are shared.
 
@@ -344,7 +372,10 @@ The 160 ms selection cue and 600 ms speaker check use 48 kHz, 16-bit stereo I2S,
 
 See [installation and recovery](INSTALL.md) for step-by-step instructions, the prebuilt flash offsets and how to package a verified local build.
 
-Open this folder as a trusted local sketch in VS Code. In Arduino Maker Workshop's Arduino Home, select **`atc-jc4827w543`** from [sketch.yaml](sketch.yaml). The profile pins the ESP32-S3 platform to 3.3.12, GFX Library for Arduino to 1.7.0 and TAMC_GT911 to 1.0.2. It uses 4 MB flash and OPI PSRAM. **Huge APP** gives the sketch and embedded voices a 3 MiB application partition. This layout uses USB uploads, removes the second OTA slot and changes the SPIFFS area. The NVS partition for career scores stays at the same offset and size. This version targets the capacitive GT911 panel and uses the board's I2S speaker output. No SD card or Wi-Fi is needed.
+1. Open this folder as a trusted local sketch in VS Code.
+2. Select the release profile **`atc-jc4827w543`** in Arduino Maker Workshop's Arduino Home for normal play.
+
+Both [build profiles](#developer-mode) pin the ESP32-S3 platform to 3.3.12, GFX Library for Arduino to 1.7.0 and TAMC_GT911 to 1.0.2. They use 4 MB flash and OPI PSRAM. **Huge APP** gives the sketch and embedded voices a 3 MiB application partition. This layout uses USB uploads, removes the second OTA slot and changes the SPIFFS area. The NVS partition for career scores stays at the same offset and size. This version targets the capacitive GT911 panel and uses the board's I2S speaker output. No SD card or Wi-Fi is needed.
 
 With AI integration enabled, the Maker Workshop MCP tools can compile the named profile. Uploading replaces the existing firmware. The native USB serial port can change when the board reconnects.
 
@@ -364,14 +395,21 @@ python tools/preview.py --home
 python tools/preview.py --intro-demo out/intro.wav
 python tools/preview.py
 python tools/preview.py --shift
-python tools/preview.py --close-pair
 python tools/preview.py --radio-demo out/pilots.wav
 python tools/preview.py --ms 7000 --flight ACA452 --snapshot out/arrival.png
-python tools/preview.py --flight bench --snapshot out/benchmarks.png
-python tools/preview.py --flight updates --snapshot out/updates.png
+python tools/preview.py --flight check --snapshot out/diagnostics.png
 ```
 
-Use the mouse to tap, drag and hold. Choose `--home` for the animated airport selection screen. With no arguments the preview starts in practice. The preview shares the simulation, input logic and drawing code with the board. Desktop career scores last for one session. The interactive desktop window is silent. Use `--intro-demo` for the theme or `--radio-demo` for pilot voices. Both export 48 kHz stereo WAV files. Physical touch and the developer-mode long press run on hardware. Choose `--flight check` for a static preview of the test pattern.
+The `--developer` option enables the extra desktop tests and previews without changing the firmware configuration.
+
+```sh
+python tools/preview.py --developer --test
+python tools/preview.py --developer --close-pair
+python tools/preview.py --developer --flight bench --snapshot out/benchmarks.png
+python tools/preview.py --developer --flight updates --snapshot out/updates.png
+```
+
+Use the mouse to tap, drag and hold. Choose `--home` for the animated airport selection screen. With no arguments the preview starts in practice. The preview shares the simulation, input logic and drawing code with the board. Desktop career scores last for one session. The interactive desktop window is silent. Use `--intro-demo` for the theme or `--radio-demo` for pilot voices. Both export 48 kHz stereo WAV files. Physical touch and the diagnostics long press run on hardware. Choose `--flight check` for a static preview of the test pattern.
 
 The tests compare timed flight commands and a hold, takeoff and landing sequence at 15, 30 and 60 FPS. They also check runway availability at the exact 16-second limit and one tick later, queue advancement, closed holding paths, route prediction, touchscreen controls, label placement, partial redraw, WAV parsing, readback order, gain, mute, low fuel, the command queue and both audio cues.
 

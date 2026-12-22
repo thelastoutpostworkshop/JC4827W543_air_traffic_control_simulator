@@ -1,4 +1,6 @@
 #pragma once
+#include "../BuildConfig.h"
+#if ATC_DEVELOPER_MODE
 #include "TileHistory.h"
 
 namespace atc {
@@ -37,3 +39,4 @@ struct Benchmarks {
     void compareTiles(TileMode requested,const Color* frame,TileHistory& history,Clock now,Send send);
 };
 } // namespace atc
+#endif

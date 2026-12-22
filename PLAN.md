@@ -263,6 +263,9 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 
 ### Tower Control 1.0.0-rc.2
 
+- [x] Separate public hardware checks from developer benchmarks using two Maker Workshop profiles. Keep the release profile as the default.
+- [ ] Check touch targets, speaker and return to radar on the physical display with the release profile.
+
 - [x] Add **About** beside **Career** on Home with the Workshop portrait, logo, short biography and full firmware version from `src/Version.h`.
 - [x] Test opening during the intro, tapping inactive controls, idling without display transfers and returning to the same airport and shift. Match partial updates to the full desktop render.
 - [x] Decode the QR code from the native 480 × 272 desktop render and confirm the exact destination `https://thelastoutpostworkshop.github.io/makertools/`.
@@ -452,8 +455,8 @@ Replay the reference schedule at 15, 30 and 60 simulated render frames per secon
 ## Hardware iteration procedure
 
 1. Implement one visible change or simulation rule. Run the relevant desktop tests.
-2. Use Arduino Maker Workshop MCP to confirm the connected sketch and active `atc-jc4827w543` profile. Discover the board's local serial port with `list_ports`. Recheck after reconnecting.
-3. Pass `profile: "atc-jc4827w543"` explicitly to both `compile_sketch` and `upload_sketch`. If the profile is missing or invalid, resolve it before proceeding. Upload only a successful, current build for this sketch and profile to the confirmed port. Uploading replaces the installed firmware.
+2. Confirm the connected sketch and the requested [build profile](README.md#developer-mode) with Arduino Maker Workshop MCP. Use `atc-jc4827w543` for release or `atc-jc4827w543-dev` for benchmarks.
+3. Pass the same explicit profile to `compile_sketch` and any authorized `upload_sketch`. Before uploading, confirm the current build succeeded and discover the local port with `list_ports`. Uploading replaces the installed firmware.
 4. Capture serial diagnostics at the configured baud rate. Check startup, memory, frame times, touch events and scenario results. A serial capture can reset the board.
 5. Verify physical readability, touch feel and speaker quality with Charles. Record what passed, what failed and what remains untested.
 6. Fix the smallest reproducible problem and repeat. Mark milestones complete as their checks pass.
