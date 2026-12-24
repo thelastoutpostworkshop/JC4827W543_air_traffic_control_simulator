@@ -1,0 +1,80 @@
+{
+  "id": "tower-control",
+  "name": "Tower Control",
+  "category": "Games",
+  "description": "Guide seven flights through a three-minute shift at Port Alder or Lake Haven. Manage runway traffic, respond to emergencies and hear ten offline voices on your touchscreen.",
+  "repository": "thelastoutpostworkshop/JC4827W543_air_traffic_control_simulator",
+  "board": {
+    "id": "jc4827w543",
+    "name": "JC4827W543",
+    "chip": "ESP32-S3",
+    "flashBytes": 4194304,
+    "psram": "OPI",
+    "display": "NV3041A",
+    "touch": "GT911",
+    "fqbn": "esp32:esp32:esp32s3",
+    "options": {
+      "FlashSize": "4M",
+      "PSRAM": "opi",
+      "PartitionScheme": "huge_app",
+      "EraseFlash": "none"
+    },
+    "offsets": {
+      "bootloader": 0,
+      "partitions": 32768,
+      "boot_app0": 57344,
+      "app": 65536
+    },
+    "appBytes": 3145728,
+    "nvs": {
+      "offset": 36864,
+      "size": 20480
+    },
+    "model": "JC4827W543",
+    "psramBytes": 8388608,
+    "touchType": "Capacitive"
+  },
+  "buildProperty": "compiler.cpp.extra_flags=-DATC_DEVELOPER_MODE=0",
+  "versionFile": "src/Version.h",
+  "versionDefine": "ATC_VERSION",
+  "marker": "Tower Control / {version} / {profile}",
+  "appFile": "Tower-Control.bin",
+  "screenshot": "docs/home.png",
+  "changelog": "CHANGELOG.md",
+  "include": [
+    "INSTALL.md",
+    "LICENSE",
+    "THIRD_PARTY.md",
+    "CHANGELOG.md",
+    "assets/DejaVu-LICENSE.txt",
+    "assets/GFX-LICENSE.txt",
+    "assets/GT911-LICENSE.txt",
+    "assets/LGPL-2.1.txt",
+    "assets/Workshop-LICENSE.txt"
+  ],
+  "preferredVariantId": "jc4827w543-ips-capacitive",
+  "variants": [
+    {
+      "id": "jc4827w543-ips-capacitive",
+      "label": "JC4827W543 — IPS Capacitive touch",
+      "identifyBy": "Check your JC4827W543 order for IPS Capacitive touch under Color. The board uses a GT911 touch controller and an NV3041A display.",
+      "profile": "atc-jc4827w543",
+      "buyLinks": {
+        "aliexpress": "https://s.click.aliexpress.com/e/_oEHbBud"
+      },
+      "reference": {
+        "version": "1.0.0-rc.2",
+        "archiveSha256": "679b361e7fe30defe2bbe9c0140b5129200808342d85eeecee21d48846f76c8e",
+        "images": {
+          "Tower-Control.bin": "7bdee81aee7f0da7f62a75ed9b4c5b6e89cda577d500a27cd4d5979bdc504264",
+          "boot_app0.bin": "f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0",
+          "bootloader.bin": "66cf6c060fc857c8ea6d6812aab8e9b27448431846426218b6fb81526b31e564",
+          "partitions.bin": "aaae2888c5a6a348004b5b436f47abb25ae32e72d9003902955a998eda723edd"
+        }
+      }
+    }
+  ],
+  "boardChoicesConfirmedFor": [
+    "jc4827w543-ips-capacitive"
+  ]
+}
