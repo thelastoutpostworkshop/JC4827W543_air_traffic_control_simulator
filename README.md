@@ -2,7 +2,7 @@
 
 **1.0.0** · [Installation and recovery](INSTALL.md) · [Release notes](CHANGELOG.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)
 
-**Important:** Select **IPS Capacitive touch** under Color when ordering. The resistive-touch version is incompatible.
+Choose the [build profile](#build-for-the-display) that matches your touchscreen. **JC4827W543C** uses GT911 capacitive touch. **JC4827W543R** uses XPT2046 resistive touch and requires a source build. The existing prebuilt firmware is for the C board.
 
 Run the tower at Port Alder or Lake Haven on the 480 × 272 **JC4827W543**. Choose an airport, tap **Day shift** or **Night shift**, then **Start shift**. Seven flights share one runway for three minutes. Port Alder uses coastal runway 07. Lake Haven uses runway 12 through a mountain pass. The simulator runs offline with built-in voices.
 
@@ -288,11 +288,12 @@ The diagnostics screen also shows free heap and PSRAM.
 
 ## Developer mode
 
-Developer mode is off by default. The two Arduino Maker Workshop profiles in [sketch.yaml](sketch.yaml) set `ATC_DEVELOPER_MODE` through `build_properties`. When the flag is omitted, [src/BuildConfig.h](src/BuildConfig.h) defaults to `0`.
+Developer mode is off by default. The Arduino Maker Workshop profiles in [sketch.yaml](sketch.yaml) set `ATC_DEVELOPER_MODE` through `build_properties`. When the flag is omitted, [src/BuildConfig.h](src/BuildConfig.h) defaults to `0`.
 
 | Profile | Mode | Diagnostics |
 | --- | --- | --- |
-| `atc-jc4827w543` | Release (`0`) | Display, touch, speaker and memory checks |
+| `atc-jc4827w543` | Release (`0`) | GT911 capacitive touch (default), display, speaker and memory checks |
+| `atc-jc4827w543-resistive` | Release (`0`) | XPT2046 resistive touch, display, speaker and memory checks |
 | `atc-jc4827w543-dev` | Developer (`1`) | All release checks plus **Benchmarks** and the **Close pair** test in Practice |
 
 1. Select the desired profile in Arduino Maker Workshop.
@@ -301,7 +302,7 @@ Developer mode is off by default. The two Arduino Maker Workshop profiles in [sk
 Before [packaging a release](INSTALL.md#rebuild-the-packages), switch back to `atc-jc4827w543`.
 Compile the release profile again.
 
-Both profiles start the ESP32-S3 with **ASM** for Weather, Graphics and Text, **Packed** for Display, **Smart ASM** for Display tiles and **Combined** for Map + weather. The following tests require the developer profile.
+All profiles start the ESP32-S3 with **ASM** for Weather, Graphics and Text, **Packed** for Display, **Smart ASM** for Display tiles and **Combined** for Map + weather. The following tests require the developer profile.
 
 ### Check close aircraft and touch
 
@@ -375,9 +376,9 @@ The 160 ms selection cue and 600 ms speaker check use 48 kHz, 16-bit stereo I2S,
 See [installation and recovery](INSTALL.md) for step-by-step instructions, the prebuilt flash offsets and how to package a verified local build.
 
 1. Open this folder as a trusted local sketch in VS Code.
-2. Select the release profile **`atc-jc4827w543`** in Arduino Maker Workshop's Arduino Home for normal play.
+2. In Arduino Maker Workshop's Arduino Home, select **`atc-jc4827w543`** for **IPS Capacitive touch** or **`atc-jc4827w543-resistive`** for **IPS Resistive touch**. Check the C or R suffix on the board or the touch option on your order.
 
-Both [build profiles](#developer-mode) pin the ESP32-S3 platform to 3.3.12, GFX Library for Arduino to 1.7.0 and TAMC_GT911 to 1.0.2. They use 4 MB flash and OPI PSRAM. **Huge APP** gives the sketch and embedded voices a 3 MiB application partition. This layout uses USB uploads, removes the second OTA slot and changes the SPIFFS area. The NVS partition for career scores stays at the same offset and size. This version targets the capacitive GT911 panel and uses the board's I2S speaker output. No SD card or Wi-Fi is needed.
+All [build profiles](#developer-mode) use Arduino-ESP32 3.3.12, GFX Library for Arduino 1.7.0, 4 MB flash and OPI PSRAM. The C profiles use TAMC_GT911 1.0.2. The R profile sets `ATC_RESISTIVE=1` and uses XPT2046_Touchscreen 1.4.0. **Huge APP** gives the sketch and embedded voices a 3 MiB application partition. This layout uses USB uploads, removes the second OTA slot and changes the SPIFFS area. The NVS partition for career scores stays at the same offset and size. Both boards use the I2S speaker output and work without an SD card or Wi-Fi.
 
 With AI integration enabled, the Maker Workshop MCP tools can compile the named profile. Uploading replaces the existing firmware. The native USB serial port can change when the board reconnects.
 
@@ -386,6 +387,14 @@ Serial diagnostics at **115200 baud** report frame rate, render and transfer tim
 Watch `[drill]` for exercise starts and `[conflict]` for drill warnings, escalation and resolution. During a scored game, `[shift]` shows orders, runway use, completed flights, delays, conflicts and score. The `[wx]` log records visibility and forecast changes. The `wx=` field in each frame-rate report identifies the active view.
 
 The `[career]` log reports the save check at the end of a shift. After reboot, the best scores appear in Port Alder day, Port Alder night, Lake Haven day and Lake Haven night order. A value of `-1` means unplayed. The `[menu]` entries show the selected shift and current rank progress.
+
+### Calibrate resistive touch
+
+Try the default mapping first. Press with a fingertip or a blunt stylus. To steer an aircraft, maintain light pressure while dragging and lift to issue the heading.
+
+If taps land off centre, hold the screen while pressing and releasing **Reset**. Keep pressing the screen until **Touch calibration** appears. Lift, then press and release each of the four targets in order. The board saves a valid calibration separately from career and sound settings. A timeout or invalid sequence keeps the previous mapping.
+
+After restarting, use the [five diagnostic targets](#check-the-display-touch-and-speaker) to check the corners and centre. These targets only check accuracy.
 
 ## Preview and test on a computer
 

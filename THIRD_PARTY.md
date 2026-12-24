@@ -8,8 +8,11 @@ The [MIT license](LICENSE) covers the original simulator code. The third-party c
 | ESP-IDF | Platform libraries and boot support | [Espressif sources](https://github.com/espressif/esp-idf/tree/b774170ff46) · see individual component notices |
 | GFX Library for Arduino 1.7.0 | NV3041A display | [Arduino_GFX](https://github.com/moononournation/Arduino_GFX) · [BSD notice](assets/GFX-LICENSE.txt) |
 | TAMC_GT911 1.0.2 | Capacitive touch | [GT911](https://github.com/tamctec/gt911-arduino) · [Apache 2.0](assets/GT911-LICENSE.txt) |
+| XPT2046_Touchscreen 1.4.0 | Resistive touch | [XPT2046](https://github.com/PaulStoffregen/XPT2046_Touchscreen/tree/v1.4) · [MIT notice](assets/XPT2046-LICENSE.txt) |
 | DejaVu Sans | Rasterized glyphs in `Fonts.cpp` | [DejaVu fonts](https://dejavu-fonts.github.io/) · [font notice](assets/DejaVu-LICENSE.txt) |
 | The Last Outpost Workshop | Creator portrait, mountain mark and adapted biography | [Workshop About page](https://thelastoutpostworkshop.github.io/about/) · [site notice](assets/Workshop-LICENSE.txt) |
+
+The JC4827W543R pin assignments and initial landscape mapping follow [ChassaB’s board measurements](https://github.com/thelastoutpostworkshop/JC4827W543_AnimatedGIF/issues/5#issuecomment-4910543809). The input filter and calibration flow are adapted from the Workshop’s [Traffic Jam](https://github.com/thelastoutpostworkshop/JC4827W543-traffic-jam) project.
 
 The About page uses the [Workshop portrait](https://thelastoutpostworkshop.github.io/portrait.png) and a QR code for [Maker Tools](https://thelastoutpostworkshop.github.io/makertools/). The checked-in RGB565 and QR tables work offline. Regeneration with `python tools/make_about.py path/to/portrait.png` requires FFmpeg and OpenCV on the development computer.
 

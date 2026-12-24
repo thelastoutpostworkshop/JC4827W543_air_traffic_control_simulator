@@ -1,8 +1,12 @@
 # Tower Control release notes
 
+## Unreleased
+
+- Added an Arduino Maker Workshop profile for the JC4827W543R with XPT2046 resistive touch, filtered drags and optional four-point calibration. See [building from source](INSTALL.md#build-from-source-with-arduino-maker-workshop).
+
 ## 1.0.0
 
-**Important:** Select **IPS Capacitive touch** under Color when ordering. The resistive-touch version is incompatible.
+The original 1.0.0 package targets the JC4827W543C (IPS Capacitive touch).
 
 Tower Control 1.0 brings a three-minute air traffic control shift to the JC4827W543. Guide seven flights through a single runway at Port Alder or Lake Haven, by day or at night.
 

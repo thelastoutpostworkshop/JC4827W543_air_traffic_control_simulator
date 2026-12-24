@@ -35,6 +35,7 @@ void testAudio() {
 }
 
 void testIntroAudio();
+void testResistiveTouch();
 void testTraffic();
 void testRunway();
 void testWave();
@@ -337,6 +338,7 @@ void test(Screen screen) {
     testRush();
     testAlerts();
     testControls();
+    testResistiveTouch();
     constexpr Box checks[]={SpeakerButton,BackButton,
 #if ATC_DEVELOPER_MODE
                             PairButton,BenchButton,

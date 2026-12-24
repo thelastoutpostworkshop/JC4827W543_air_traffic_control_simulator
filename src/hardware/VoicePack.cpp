@@ -5,13 +5,9 @@
 #include <esp_heap_caps.h>
 
 namespace board {
-void loadVoicePack(const radio::Asset* assets,radio::Wave* waves,size_t count) {
-    constexpr int clk=12, miso=13, mosi=11, cs=10;
+void loadVoicePack(SPIClass& card,const radio::Asset* assets,radio::Wave* waves,size_t count) {
     constexpr size_t budget=5*1024*1024, maxFile=256*1024;
-    SPIClass card(HSPI); // The QSPI display uses the other SPI host.
-    pinMode(cs,OUTPUT);
-    digitalWrite(cs,HIGH);
-    if (!card.begin(clk,miso,mosi,cs) || !SD.begin(cs,card,10000000,"/sd",1,false)) {
+    if (!SD.begin(SdCS,card,10000000,"/sd",1,false)) {
         Serial.println("[radio] No mounted microSD, using embedded voices");
         return;
     }

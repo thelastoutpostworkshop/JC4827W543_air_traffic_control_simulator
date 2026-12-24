@@ -1,8 +1,8 @@
 # Installing Tower Control
 
-**Important:** Select **IPS Capacitive touch** under Color when ordering. The resistive-touch version is incompatible.
+**Match the firmware to your touchscreen.** The existing prebuilt package is for **JC4827W543C** (IPS Capacitive touch). For **JC4827W543R** (IPS Resistive touch), build from the source tree that contains the resistive profile. Check the board suffix or the touch option on your order.
 
-Tower Control targets the **JC4827W543** with an ESP32-S3, 480 × 272 NV3041A display, GT911 capacitive touch, 4 MB flash and 8 MB OPI PSRAM. The simulator runs offline. A speaker is optional and captions remain visible on mute.
+Tower Control targets the **JC4827W543** with an ESP32-S3, 480 × 272 NV3041A display, 4 MB flash and 8 MB OPI PSRAM. The simulator runs offline. A speaker is optional and captions remain visible on mute.
 
 **Before changing firmware**, back up anything you need from the board. This build uses **Huge APP** with one 3 MiB application slot. Moving from the smaller dual-app layout changes the SPIFFS area and removes the second OTA slot. Both layouts reserve 0x9000–0xDFFF for NVS. The four separate images below skip that area. A full flash erase or a padded full-chip image can wipe career records and sound settings.
 
@@ -12,14 +12,14 @@ Choose **one** of the following installation methods. Building and packaging on 
 
 1. Obtain the [Tower Control source](https://github.com/thelastoutpostworkshop/JC4827W543_air_traffic_control_simulator) for your version.
 2. Open the folder named `JC4827W543_air_traffic_control_simulator` in VS Code.
-3. Select the **atc-jc4827w543** release profile in Arduino Maker Workshop.
+3. Select **`atc-jc4827w543`** for the C board or **`atc-jc4827w543-resistive`** for the R board in Arduino Maker Workshop.
 4. Check that the profile shows **4 MB**, **Huge APP**, **OPI PSRAM** and **Erase Flash disabled**.
 5. Compile the sketch.
 6. Connect the board to a USB data cable when you are ready to replace its firmware.
 7. Select the serial port that appears for this board.
 8. Upload the compiled sketch using the same profile.
 
-The release profile keeps developer mode off. The optional **atc-jc4827w543-dev** profile adds renderer benchmarks and the **Close pair** test in Practice. Both profiles pin Arduino-ESP32 3.3.12, GFX Library for Arduino 1.7.0 and TAMC_GT911 1.0.2. During compilation the ESP32 toolchain assembles the Xtensa `.S` files and compiles the C++ sources. The linker combines them into the same application. The generated fonts and voices are included.
+Both release profiles keep developer mode off. The optional **atc-jc4827w543-dev** profile adds renderer benchmarks and the **Close pair** test in Practice on the C board. All profiles pin Arduino-ESP32 3.3.12 and GFX Library for Arduino 1.7.0. The C board uses TAMC_GT911 1.0.2 and the R board uses XPT2046_Touchscreen 1.4.0. During compilation the ESP32 toolchain assembles the Xtensa `.S` files and compiles the C++ sources. The linker combines them into the same application. The generated fonts and voices are included.
 
 ## Install the prebuilt firmware
 
@@ -55,7 +55,7 @@ python -m esptool --chip esp32s3 --port YOUR_PORT write-flash --flash-mode keep 
 6. Tap **Back to shifts**.
 7. Tap **Learn** for a guided flight sequence.
 
-If startup stalls, check the serial log at 115200 baud for the firmware version, memory availability and touch status. A touch error points to the GT911 controller. A frame allocation error calls for checking the OPI PSRAM profile and board model. If the application does not boot after a layout change, verify the target and offsets before reinstalling the four matching files.
+If startup stalls, check the serial log at 115200 baud for the firmware version, memory availability and touch status. Check that the startup profile and touch driver match the board (GT911 for C, XPT2046 for R). On the R board, [calibrate the screen](README.md#calibrate-resistive-touch) if taps land off centre. A frame allocation error calls for checking the OPI PSRAM profile and board model. If the application does not boot after a layout change, verify the target and offsets before reinstalling the four matching files.
 
 If Home says **Save unavailable**, stop before erasing anything. A failed career read prevents further score writes until a successful restart. The original career record remains available for migration. Volume and mute use their own setting.
 
@@ -93,7 +93,7 @@ For performance checks, inspect the 115200 baud log during a busy shift. The `[a
 ## Rebuild the packages
 
 1. Select **atc-jc4827w543** in Arduino Maker Workshop.
-2. Compile the release profile.
+2. Compile the capacitive release profile `atc-jc4827w543`.
 3. Run `python tools/preview.py --test` in the sketch folder.
 4. Run `python tools/package_release.py --output out/release` with Python 3.9 or later.
 

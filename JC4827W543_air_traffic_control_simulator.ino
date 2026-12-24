@@ -1,7 +1,11 @@
 #include <Arduino.h>
 #include <Arduino_GFX_Library.h>
-#include <TAMC_GT911.h>
 #include "src/hardware/Board.h"
+#if ATC_RESISTIVE
+#include <XPT2046_Touchscreen.h>
+#else
+#include <TAMC_GT911.h>
+#endif
 #include "src/RadarApp.h"
 
 atc::RadarApp radar;

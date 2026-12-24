@@ -35,7 +35,7 @@ def build(developer=False):
                     "tests/shift_track.cpp", "tests/shift_labels.cpp", "tests/weather.cpp", "tests/canvas.cpp", "tests/tiles.cpp",
                     "tests/label_motion.cpp", "tests/performance.cpp", "tests/diversion.cpp",
                     "tests/priority.cpp", "tests/mayday.cpp", "tests/timetables.cpp", "tests/recording.cpp",
-                    "tests/career.cpp", "tests/intro_audio.cpp",
+                    "tests/career.cpp", "tests/intro_audio.cpp", "tests/resistive_touch.cpp",
                     *sources, "-o", target], cwd=ROOT, check=True)
     return launcher + [target]
 

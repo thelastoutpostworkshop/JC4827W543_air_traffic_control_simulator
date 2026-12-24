@@ -439,6 +439,15 @@ Desktop replays covered the first 15 seconds at 30 frames per second with no ord
 | Practice | 39,064 | 9,500 | 75.7% |
 | Lake Haven night | 45,464 | 12,546 | 72.4% |
 
+### JC4827W543R resistive touch
+
+- [x] Keep the capacitive GT911 profile as the default. Add `atc-jc4827w543-resistive` with XPT2046_Touchscreen 1.4.0 and developer mode off. Share HSPI (SCK 12, MISO 13, MOSI 11) between the microSD slot (CS 10) and the panel (CS 38).
+- [x] Add [four-point calibration](README.md#calibrate-resistive-touch) at reset. Store the result in the separate `tower-touch` NVS namespace. Keep the last valid mapping if a target is missed or times out.
+- [x] Run the desktop suites in normal and developer modes. Cover eight axis orientations, invalid calibration, noisy taps, heading issue and cancellation, mute and volume.
+- [x] Simulate calibration save and reload, failed writes and touch after a missing or unmounted SD card. A separate desktop test of 10,000 contacts on the five diagnostic targets stayed within 7.3 pixels with ±24 ADC counts of noise, one outlier and one dropout per hold. The diagnostic hit radius is 23 pixels.
+- [x] Compile both production profiles through Arduino Maker Workshop and verify the profile banner and touch driver in each image. The R build used 2,337,828 bytes of flash and 77,448 bytes of static RAM. The C build used 2,331,232 bytes of flash and 77,024 bytes of static RAM.
+- [ ] On a physical R board, check the default mapping, calibrate through reset and reboot. Verify all five diagnostic targets, heading drag and cancellation, and volume. Repeat with and without the optional microSD voice pack.
+
 ## First shift test case
 
 These are starting values for gameplay tuning. One operation occupies the runway for 16 simulated seconds. A hold adds 25 seconds to an arrival. The low-fuel flight cannot hold.
@@ -460,7 +469,7 @@ Replay the reference schedule at 15, 30 and 60 simulated render frames per secon
 ## Hardware iteration procedure
 
 1. Implement one visible change or simulation rule. Run the relevant desktop tests.
-2. Confirm the connected sketch and the requested [build profile](README.md#developer-mode) with Arduino Maker Workshop MCP. Use `atc-jc4827w543` for release or `atc-jc4827w543-dev` for benchmarks.
+2. Confirm the connected sketch and the requested [build profile](README.md#developer-mode) with Arduino Maker Workshop MCP. Use `atc-jc4827w543` for the C board, `atc-jc4827w543-resistive` for the R board or `atc-jc4827w543-dev` for capacitive benchmarks.
 3. Pass the same explicit profile to `compile_sketch` and any authorized `upload_sketch`. Before uploading, confirm the current build succeeded and discover the local port with `list_ports`. Uploading replaces the installed firmware.
 4. Capture serial diagnostics at the configured baud rate. Check startup, memory, frame times, touch events and scenario results. A serial capture can reset the board.
 5. Verify physical readability, touch feel and speaker quality with Charles. Record what passed, what failed and what remains untested.

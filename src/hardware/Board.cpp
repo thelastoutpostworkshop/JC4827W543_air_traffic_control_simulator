@@ -6,8 +6,13 @@
 
 #include <Arduino.h>
 #include <Arduino_GFX_Library.h>
+#include <SPI.h>
+#if ATC_RESISTIVE
+#include "ResistiveTouch.h"
+#else
 #include <TAMC_GT911.h>
 #include <Wire.h>
+#endif
 #include <driver/i2s_std.h>
 #include <inttypes.h>
 #include <string.h>
@@ -22,8 +27,10 @@ constexpr int backlight = 1;
 alignas(16) uint16_t strip[atc::Damage::tile*width];
 Arduino_ESP32QSPI bus(45 /* CS */, 47 /* SCK */, 21, 48, 40, 39 /* D0..D3 */);
 Arduino_NV3041A display(&bus, GFX_NOT_DEFINED, 0 /* landscape */, true /* IPS */);
-TAMC_GT911 panel(8 /* SDA */, 4 /* SCL */, 3 /* INT */, 38 /* reset */, width, height);
 bool touchReady = false;
+
+#if !ATC_RESISTIVE
+TAMC_GT911 panel(8 /* SDA */, 4 /* SCL */, 3 /* INT */, 38 /* reset */, width, height);
 
 bool readRegister(uint16_t reg, uint8_t *data, size_t count) {
   Wire.beginTransmission(GT911_ADDR1);
@@ -57,6 +64,8 @@ bool beginTouch() {
   }
   return false;
 }
+
+#endif
 
 cue::Chime chime;
 cue::Intro intro;
@@ -181,15 +190,40 @@ bool begin(radio::Radio& receiver) {
   digitalWrite(backlight, HIGH);
   Serial.println("[display] NV3041A 480x272 RGB565 QSPI 32 MHz");
 
+  // Keep both devices deselected until SD enters SPI mode. Only the R board
+  // needs this bus after startup. The display uses a separate QSPI host.
+#if ATC_RESISTIVE
+  pinMode(Resistive::TouchCS, OUTPUT);
+  digitalWrite(Resistive::TouchCS, HIGH);
+  static SPIClass peripherals(HSPI);
+#else
+  SPIClass peripherals(HSPI);
   touchReady = beginTouch();
   Serial.println(touchReady ? "[touch] GT911 detected at 0x5D" : "[touch] GT911 unavailable");
   if (!touchReady) {
     startupError("GT911 touch unavailable","Check the panel and restart.");
     return false;
   }
+#endif
   const int loaded=radio::loadEmbedded();
   Serial.printf("[radio] %d/%d embedded WAVs ready\n",loaded,radio::ClipCount);
-  loadVoicePack(radio::assets,radio::waves,radio::ClipCount);
+  pinMode(SdCS, OUTPUT);
+  digitalWrite(SdCS, HIGH);
+  const bool spiReady = peripherals.begin(12 /* SCK */, 13 /* MISO */, 11 /* MOSI */, SdCS);
+  if (spiReady) {
+    loadVoicePack(peripherals,radio::assets,radio::waves,radio::ClipCount);
+    digitalWrite(SdCS, HIGH);
+  } else {
+    Serial.println("[radio] HSPI unavailable, using embedded voices");
+  }
+#if ATC_RESISTIVE
+  touchReady = spiReady && Resistive::begin(display,peripherals);
+  if (!touchReady) {
+    Serial.println("[touch] XPT2046 initialization failed");
+    startupError("XPT2046 touch unavailable","Check the panel and restart.");
+    return false;
+  }
+#endif
   const esp_err_t result = beginSpeaker();
   Serial.printf("[audio] I2S 48 kHz 16-bit stereo %s\n", esp_err_to_name(result));
   return true;
@@ -235,6 +269,9 @@ bool touch(int &x, int &y) {
   if (!touchReady) {
     return false;
   }
+#if ATC_RESISTIVE
+  return Resistive::read(x,y);
+#else
   static uint32_t lastPoll = 0;
   static bool down = false;
   static int failures = 0;
@@ -271,6 +308,7 @@ bool touch(int &x, int &y) {
     y = lastY;
   }
   return down;
+#endif
 }
 
 void startIntro() {
