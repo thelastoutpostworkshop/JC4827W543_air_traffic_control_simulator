@@ -4,7 +4,7 @@ Build an original touchscreen game about managing arrivals and departures on a s
 
 **The two airports now have different runway operations.** Start with [Port Alder by day](README.md#play-a-three-minute-shift) on coastal runway 07 or manage [Lake Haven's mountain pass](README.md#lake-haven-and-the-mountain-pass) on runway 12. For the rescue exercise, select [Practice → Drills → Mayday](README.md#handle-a-mayday).
 
-**The first release candidate includes [randomized three-minute shifts](#loop-9--randomized-solo-shifts).** Choose either airport by day or night. The next milestone is [board validation](#tower-control-100-rc1). Longer shifts and difficulty options remain future work.
+**Tower Control 1.0 includes [randomized three-minute shifts](#loop-9--randomized-solo-shifts).** Choose either airport by day or night. Longer shifts and difficulty options remain future work.
 
 ## Design direction
 
@@ -261,6 +261,11 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 - [ ] Check all 210 embedded clips at boot, different voices in Practice and shifts, both runway numbers, emergency priority, speaker clarity and saved career scores on the board.
 - [ ] Verify all 210 optional replacements and available PSRAM with the new physical microSD pack.
 
+### Tower Control 1.0.0
+
+- [x] Identify the GT911 capacitive board in the release notes and installation guide.
+- [ ] Verify a fresh installation and an upgrade on the JC4827W543 with the exact 1.0.0 release images.
+
 ### Tower Control 1.0.0-rc.2
 
 - [x] Separate public hardware checks from developer benchmarks using two Maker Workshop profiles. Keep the release profile as the default.
@@ -286,7 +291,7 @@ Use the [hardware iteration procedure](#hardware-iteration-procedure) below. The
 
 ### Loop 9 — Randomized solo shifts
 
-The release candidate covers three-minute traffic at both airports. Test the traffic and scoring on the JC4827W543 before adding longer shifts.
+Version 1.0 covers three-minute traffic at both airports. Test the traffic and scoring on the JC4827W543 before adding longer shifts.
 
 - [x] Add **Random** to Home. Let players choose an airport and day or night, then generate a fresh timetable offline. Keep the four existing career shifts and their records intact.
 - [ ] Offer **Rookie**, **Professional** and **Expert** difficulty. Increase traffic density and shorten decision windows as difficulty rises. Support **3, 5 and 10 minutes**.

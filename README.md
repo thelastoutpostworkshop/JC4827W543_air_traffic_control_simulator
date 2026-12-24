@@ -1,6 +1,8 @@
 # Tower Control
 
-**1.0.0-rc.2** · [Installation and recovery](INSTALL.md) · [Release notes](CHANGELOG.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)
+**1.0.0** · [Installation and recovery](INSTALL.md) · [Release notes](CHANGELOG.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)
+
+**Important:** Select **IPS Capacitive touch** under Color when ordering. The resistive-touch version is incompatible.
 
 Run the tower at Port Alder or Lake Haven on the 480 × 272 **JC4827W543**. Choose an airport, tap **Day shift** or **Night shift**, then **Start shift**. Seven flights share one runway for three minutes. Port Alder uses coastal runway 07. Lake Haven uses runway 12 through a mountain pass. The simulator runs offline with built-in voices.
 

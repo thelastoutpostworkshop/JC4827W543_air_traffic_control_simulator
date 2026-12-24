@@ -1,6 +1,8 @@
 # Installing Tower Control
 
-The prebuilt firmware and companion source archive target the **JC4827W543** with an ESP32-S3, 480 × 272 NV3041A display, GT911 capacitive touch, 4 MB flash and OPI PSRAM. The simulator runs offline. A speaker is optional and captions remain visible on mute.
+**Important:** Select **IPS Capacitive touch** under Color when ordering. The resistive-touch version is incompatible.
+
+Tower Control targets the **JC4827W543** with an ESP32-S3, 480 × 272 NV3041A display, GT911 capacitive touch, 4 MB flash and 8 MB OPI PSRAM. The simulator runs offline. A speaker is optional and captions remain visible on mute.
 
 **Before changing firmware**, back up anything you need from the board. This build uses **Huge APP** with one 3 MiB application slot. Moving from the smaller dual-app layout changes the SPIFFS area and removes the second OTA slot. Both layouts reserve 0x9000–0xDFFF for NVS. The four separate images below skip that area. A full flash erase or a padded full-chip image can wipe career records and sound settings.
 
@@ -8,7 +10,7 @@ Choose **one** of the following installation methods. Building and packaging on 
 
 ## Build from source with Arduino Maker Workshop
 
-1. Extract the source archive.
+1. Obtain the [Tower Control source](https://github.com/thelastoutpostworkshop/JC4827W543_air_traffic_control_simulator) for your version.
 2. Open the folder named `JC4827W543_air_traffic_control_simulator` in VS Code.
 3. Select the **atc-jc4827w543** release profile in Arduino Maker Workshop.
 4. Check that the profile shows **4 MB**, **Huge APP**, **OPI PSRAM** and **Erase Flash disabled**.
@@ -32,7 +34,7 @@ The firmware archive includes four files from a single build. Use them together.
 
 1. Check the archive's SHA-256 against the supplied checksums.
 2. Extract the firmware archive.
-3. Open a terminal in the folder containing the four binary files.
+3. Open a terminal in the folder containing the four binary files. In the distribution ZIP it is under `builds/`, inside the folder for the capacitive board.
 4. Install esptool 5 if needed with `python -m pip install "esptool>=5,<6"`.
 5. Connect the board when you are ready to replace its firmware.
 6. Close any serial monitor using its port.
@@ -57,9 +59,9 @@ If startup stalls, check the serial log at 115200 baud for the firmware version,
 
 If Home says **Save unavailable**, stop before erasing anything. A failed career read prevents further score writes until a successful restart. The original career record remains available for migration. Volume and mute use their own setting.
 
-## Check this candidate on the display
+## Check the installation on the display
 
-The following checks are pending on the physical board. A completed scheduled shift increments the career count.
+Use these checks to verify controls and saved settings on your board. A completed scheduled shift increments the career count.
 
 1. Note the existing scores on **Career**.
 2. Complete the four decisions in **Learn**.

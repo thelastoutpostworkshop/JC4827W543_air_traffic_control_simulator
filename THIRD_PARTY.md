@@ -15,4 +15,4 @@ The About page uses the [Workshop portrait](https://thelastoutpostworkshop.githu
 
 The radio bank and optional microSD pack contain speech generated with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) and [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx). The model and runtime are used for asset generation only.
 
-The companion source archive includes the simulator, generated assets, tests and build profile. See [INSTALL.md](INSTALL.md) to rebuild and relink with the platform and libraries.
+The [Tower Control source repository](https://github.com/thelastoutpostworkshop/JC4827W543_air_traffic_control_simulator) contains the simulator, generated assets, tests and build profiles. See [INSTALL.md](INSTALL.md) to rebuild and relink with the platform and libraries.

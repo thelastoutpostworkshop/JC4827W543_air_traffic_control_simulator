@@ -1,5 +1,19 @@
 # Tower Control release notes
 
+## 1.0.0
+
+**Important:** Select **IPS Capacitive touch** under Color when ordering. The resistive-touch version is incompatible.
+
+Tower Control 1.0 brings a three-minute air traffic control shift to the JC4827W543. Guide seven flights through a single runway at Port Alder or Lake Haven, by day or at night.
+
+- Start with **Learn** to make four runway decisions at your own pace.
+- Choose **Random** for a new timetable. **Retry** keeps the same traffic and weather so you can try a different strategy.
+- Practice crossings, runway conflicts, diversions and emergency landings with offline pilot voices and captions.
+- Replay a shift and track your best scores in **Career**. Volume, mute and career records persist across restarts.
+- Check the display, touch targets, speaker and available memory from Practice. Renderer benchmarks are available in the separate developer profile.
+
+**Upgrading:** Back up any SPIFFS files before switching to the 3 MiB Huge APP layout. The four supplied images leave the NVS area for scores and sound settings untouched. See INSTALL.md in the firmware ZIP.
+
 ## 1.0.0-rc.2
 
 - Open **About** from Home for the Workshop portrait, creator story and installed app version.
