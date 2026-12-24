@@ -1,8 +1,14 @@
 # Tower Control release notes
 
-## Unreleased
+## 1.0.1
 
-- Added an Arduino Maker Workshop profile for the JC4827W543R with XPT2046 resistive touch, filtered drags and optional four-point calibration. See [building from source](INSTALL.md#build-from-source-with-arduino-maker-workshop).
+Tower Control now includes separate firmware for the JC4827W543C with GT911 capacitive touch and the JC4827W543R with XPT2046 resistive touch. Check the C or R marking or the touch option on your order before installing.
+
+On the R board, keep light pressure on an aircraft as you drag and lift to issue the heading. The touch filter smooths the drag and ignores a single missed reading. The optional microSD voice pack shares the touch bus.
+
+If taps land off centre, hold the R screen while pressing and releasing Reset. Lift when Touch calibration appears, then press and release each of the four targets. The board saves the calibration separately from your scores and sound settings.
+
+Resistive touch has passed simulated tests. Physical verification on the JC4827W543R is pending.
 
 ## 1.0.0
 

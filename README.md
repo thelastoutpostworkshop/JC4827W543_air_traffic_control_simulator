@@ -1,8 +1,8 @@
 # Tower Control
 
-**1.0.0** · [Installation and recovery](INSTALL.md) · [Release notes](CHANGELOG.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)
+**1.0.1** · [Installation and recovery](INSTALL.md) · [Release notes](CHANGELOG.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)
 
-Choose the [build profile](#build-for-the-display) that matches your touchscreen. **JC4827W543C** uses GT911 capacitive touch. **JC4827W543R** uses XPT2046 resistive touch and requires a source build. The existing prebuilt firmware is for the C board.
+Choose the [build profile](#build-for-the-display) that matches your touchscreen. **JC4827W543C** uses GT911 capacitive touch. **JC4827W543R** uses XPT2046 resistive touch. The 1.0.1 [firmware ZIP](INSTALL.md#install-the-prebuilt-firmware) contains a separate folder for each board.
 
 Run the tower at Port Alder or Lake Haven on the 480 × 272 **JC4827W543**. Choose an airport, tap **Day shift** or **Night shift**, then **Start shift**. Seven flights share one runway for three minutes. Port Alder uses coastal runway 07. Lake Haven uses runway 12 through a mountain pass. The simulator runs offline with built-in voices.
 
@@ -299,8 +299,7 @@ Developer mode is off by default. The Arduino Maker Workshop profiles in [sketch
 1. Select the desired profile in Arduino Maker Workshop.
 2. Compile the sketch.
 
-Before [packaging a release](INSTALL.md#rebuild-the-packages), switch back to `atc-jc4827w543`.
-Compile the release profile again.
+For a [two-board release](INSTALL.md#rebuild-the-packages), compile both production profiles separately. Exclude the developer profile.
 
 All profiles start the ESP32-S3 with **ASM** for Weather, Graphics and Text, **Packed** for Display, **Smart ASM** for Display tiles and **Combined** for Map + weather. The following tests require the developer profile.
 

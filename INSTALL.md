@@ -1,6 +1,11 @@
 # Installing Tower Control
 
-**Match the firmware to your touchscreen.** The existing prebuilt package is for **JC4827W543C** (IPS Capacitive touch). For **JC4827W543R** (IPS Resistive touch), build from the source tree that contains the resistive profile. Check the board suffix or the touch option on your order.
+**Match the firmware to your touchscreen.** Check the C or R suffix on the board or the touch option under Color on your order. Use the matching folder in the Tower Control 1.0.1 ZIP.
+
+| Board | Touch option | Controller | Folder |
+| --- | --- | --- | --- |
+| JC4827W543C | IPS Capacitive touch | GT911 | `builds/jc4827w543-ips-capacitive/` |
+| JC4827W543R | IPS Resistive touch | XPT2046 | `builds/jc4827w543-ips-resistive/` |
 
 Tower Control targets the **JC4827W543** with an ESP32-S3, 480 × 272 NV3041A display, 4 MB flash and 8 MB OPI PSRAM. The simulator runs offline. A speaker is optional and captions remain visible on mute.
 
@@ -23,7 +28,7 @@ Both release profiles keep developer mode off. The optional **atc-jc4827w543-dev
 
 ## Install the prebuilt firmware
 
-The firmware archive includes four files from a single build. Use them together.
+Each board folder contains four files. Use all four from the same folder.
 
 | Offset | File | Purpose |
 | --- | --- | --- |
@@ -34,7 +39,7 @@ The firmware archive includes four files from a single build. Use them together.
 
 1. Check the archive's SHA-256 against the supplied checksums.
 2. Extract the firmware archive.
-3. Open a terminal in the folder containing the four binary files. In the distribution ZIP it is under `builds/`, inside the folder for the capacitive board.
+3. Open a terminal in the matching board folder under `builds/`. Check the controller against the table above.
 4. Install esptool 5 if needed with `python -m pip install "esptool>=5,<6"`.
 5. Connect the board when you are ready to replace its firmware.
 6. Close any serial monitor using its port.
@@ -55,9 +60,15 @@ python -m esptool --chip esp32s3 --port YOUR_PORT write-flash --flash-mode keep 
 6. Tap **Back to shifts**.
 7. Tap **Learn** for a guided flight sequence.
 
-If startup stalls, check the serial log at 115200 baud for the firmware version, memory availability and touch status. Check that the startup profile and touch driver match the board (GT911 for C, XPT2046 for R). On the R board, [calibrate the screen](README.md#calibrate-resistive-touch) if taps land off centre. A frame allocation error calls for checking the OPI PSRAM profile and board model. If the application does not boot after a layout change, verify the target and offsets before reinstalling the four matching files.
+If startup stalls, check the serial log at 115200 baud for the firmware version, memory availability and touch status. Check that the startup profile and touch driver match the board (GT911 for C, XPT2046 for R). A frame allocation error calls for checking the OPI PSRAM profile and board model. If the application does not boot after a layout change, verify the target and offsets before reinstalling the four matching files.
 
 If Home says **Save unavailable**, stop before erasing anything. A failed career read prevents further score writes until a successful restart. The original career record remains available for migration. Volume and mute use their own setting.
+
+## Calibrate the resistive screen
+
+On the JC4827W543R, try the default mapping first. If taps land off centre, hold the screen while pressing and releasing Reset. Keep holding until **Touch calibration** appears. Lift your finger, then press and release each target in turn. A valid calibration survives a restart. A timeout or invalid sequence keeps the previous mapping.
+
+To check accuracy, open **Practice** and hold the speaker area for 1.5 seconds. Tap the five cyan targets in order. In the radar view, drag an aircraft and lift to issue a heading. Drag back to the aircraft before lifting to cancel.
 
 ## Check the installation on the display
 
@@ -92,9 +103,8 @@ For performance checks, inspect the 115200 baud log during a busy shift. The `[a
 
 ## Rebuild the packages
 
-1. Select **atc-jc4827w543** in Arduino Maker Workshop.
-2. Compile the capacitive release profile `atc-jc4827w543`.
-3. Run `python tools/preview.py --test` in the sketch folder.
-4. Run `python tools/package_release.py --output out/release` with Python 3.9 or later.
+1. Run `python tools/preview.py --test` in the source checkout.
+2. In Arduino Maker Workshop, compile `atc-jc4827w543` and `atc-jc4827w543-resistive` separately from the same revision. Keep the two build folders separate.
+3. To reproduce the combined package with the firmware-release skill, use the project's `firmware-release.json` and pass a 10-second capture from the desktop renderer to `prepare --preview-gif`. The helper checks the build profiles, version markers, split images and flash offsets.
 
-The packaging tool reads the local build output and checks the profile, sources, flash images and offsets. It creates a firmware ZIP, a source ZIP and archive checksums. The source ZIP removes the workstation's serial port selection. No flashing tool runs during packaging.
+The standalone `tools/package_release.py` utility creates a capacitive-only firmware ZIP and a source ZIP. Packaging does not flash a board.

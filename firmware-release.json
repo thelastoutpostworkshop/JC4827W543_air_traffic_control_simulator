@@ -11,7 +11,6 @@
     "flashBytes": 4194304,
     "psram": "OPI",
     "display": "NV3041A",
-    "touch": "GT911",
     "fqbn": "esp32:esp32:esp32s3",
     "options": {
       "FlashSize": "4M",
@@ -30,9 +29,7 @@
       "offset": 36864,
       "size": 20480
     },
-    "model": "JC4827W543",
-    "psramBytes": 8388608,
-    "touchType": "Capacitive"
+    "psramBytes": 8388608
   },
   "buildProperty": "compiler.cpp.extra_flags=-DATC_DEVELOPER_MODE=0",
   "versionFile": "src/Version.h",
@@ -50,14 +47,15 @@
     "assets/GFX-LICENSE.txt",
     "assets/GT911-LICENSE.txt",
     "assets/LGPL-2.1.txt",
-    "assets/Workshop-LICENSE.txt"
+    "assets/Workshop-LICENSE.txt",
+    "assets/XPT2046-LICENSE.txt"
   ],
   "preferredVariantId": "jc4827w543-ips-capacitive",
   "variants": [
     {
       "id": "jc4827w543-ips-capacitive",
-      "label": "JC4827W543 — IPS Capacitive touch",
-      "identifyBy": "Check your JC4827W543 order for IPS Capacitive touch under Color. The board uses a GT911 touch controller and an NV3041A display.",
+      "label": "JC4827W543C — NV3041A display, GT911 capacitive touch",
+      "identifyBy": "Look for JC4827W543C on the board or “IPS Capacitive touch” under Color on your order.",
       "profile": "atc-jc4827w543",
       "buyLinks": {
         "aliexpress": "https://s.click.aliexpress.com/e/_oEHbBud"
@@ -71,10 +69,32 @@
           "bootloader.bin": "66cf6c060fc857c8ea6d6812aab8e9b27448431846426218b6fb81526b31e564",
           "partitions.bin": "aaae2888c5a6a348004b5b436f47abb25ae32e72d9003902955a998eda723edd"
         }
+      },
+      "board": {
+        "model": "JC4827W543C",
+        "touch": "GT911",
+        "touchType": "Capacitive"
+      }
+    },
+    {
+      "id": "jc4827w543-ips-resistive",
+      "label": "JC4827W543R — NV3041A display, XPT2046 resistive touch",
+      "identifyBy": "Look for JC4827W543R on the board or “IPS Resistive touch” under Color on your order.",
+      "board": {
+        "model": "JC4827W543R",
+        "touch": "XPT2046",
+        "touchType": "Resistive"
+      },
+      "profile": "atc-jc4827w543-resistive",
+      "buildProperty": "compiler.cpp.extra_flags=-DATC_DEVELOPER_MODE=0 -DATC_RESISTIVE=1",
+      "buyLinks": {
+        "aliexpress": "https://s.click.aliexpress.com/e/_oEHbBud"
       }
     }
   ],
   "boardChoicesConfirmedFor": [
-    "jc4827w543-ips-capacitive"
-  ]
+    "jc4827w543-ips-capacitive",
+    "jc4827w543-ips-resistive"
+  ],
+  "upgradeNotes": "Choose the build that matches your touchscreen. Use all four files from the same folder and leave full flash erase off to preserve scores and settings. Back up SPIFFS files before switching to the 3 MiB Huge APP layout."
 }
