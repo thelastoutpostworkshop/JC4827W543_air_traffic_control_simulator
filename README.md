@@ -1,6 +1,6 @@
 # Tower Control
 
-**1.0.2** · [Installation and recovery](INSTALL.md) · [Release notes](CHANGELOG.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)
+**1.0.2** · [Upload the firmware to your board](https://thelastoutpostworkshop.github.io/firmware/)
 
 Choose the [build profile](#build-for-the-display) that matches your touchscreen. **JC4827W543C** uses GT911 capacitive touch. **JC4827W543R** uses XPT2046 resistive touch. The [firmware ZIP](INSTALL.md#install-the-prebuilt-firmware) contains a separate folder for each board.
 
