@@ -80,7 +80,14 @@ void testResistiveTouch() {
     assert(ui.page==Page::Home && ui.homeMs==0);
     tap(AboutHome);
     assert(ui.page==Page::About && ui.homeMs==IntroMs);
+    tap(AboutHelp);
+    assert(ui.page==Page::Help);
+    tap({369,154,2,2}); // The QR code is for scanning only.
+    assert(ui.page==Page::Help);
     tap(AboutBack);
+    assert(ui.page==Page::About);
+    tap(AboutBack);
+    assert(ui.page==Page::Home);
     tap(PracticeHome);
     assert(ui.page==Page::Radar && ui.drill==Drill::Practice);
 

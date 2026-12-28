@@ -55,10 +55,13 @@ python -m esptool --chip esp32s3 --port YOUR_PORT write-flash --flash-mode keep 
 1. Wait for the Tower Control home screen.
 2. Tap **About** to check the installed version.
 3. Scan the QR code with your phone to check that it opens [Maker Tools](https://thelastoutpostworkshop.github.io/makertools/).
-4. Tap **Back**.
-5. Tap **Career** to check any previous records.
-6. Tap **Back to shifts**.
-7. Tap **Learn** for a guided flight sequence.
+4. Tap **Help & feedback**.
+5. Scan the larger QR code to open [Tower Control on GitHub](https://github.com/thelastoutpostworkshop/JC4827W543_air_traffic_control_simulator).
+6. Tap **Back** to return to About.
+7. Tap **Back** to return Home.
+8. Tap **Career** to check any previous records.
+9. Tap **Back to shifts**.
+10. Tap **Learn** for a guided flight sequence.
 
 If startup stalls, check the serial log at 115200 baud for the firmware version, memory availability and touch status. Check that the startup profile and touch driver match the board (GT911 for C, XPT2046 for R). A frame allocation error calls for checking the OPI PSRAM profile and board model. If the application does not boot after a layout change, verify the target and offsets before reinstalling the four matching files.
 

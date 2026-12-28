@@ -448,6 +448,14 @@ Desktop replays covered the first 15 seconds at 30 frames per second with no ord
 - [x] Compile both production profiles through Arduino Maker Workshop and verify the profile banner and touch driver in each image. The R build used 2,337,828 bytes of flash and 77,448 bytes of static RAM. The C build used 2,331,232 bytes of flash and 77,024 bytes of static RAM.
 - [ ] On a physical R board, check the default mapping, calibrate through reset and reboot. Verify all five diagnostic targets, heading drag and cancellation, and volume. Repeat with and without the optional microSD voice pack.
 
+### Help and feedback
+
+- [x] Add **Help & feedback** to About with the project QR code, firmware version and touchscreen model.
+- [x] Test navigation, idle rendering and the selected shift on desktop, including simulated resistive taps.
+- [x] Decode the Maker Tools and GitHub URLs from the two native 480 × 272 desktop frames.
+- [x] Compile both production profiles and verify both QR patterns and the matching touchscreen model in each application binary.
+- [ ] Scan both codes from each physical display with a phone and check access to the project as a visitor.
+
 ## First shift test case
 
 These are starting values for gameplay tuning. One operation occupies the runway for 16 simulated seconds. A hold adds 25 seconds to an arrival. The low-fuel flight cannot hold.

@@ -93,8 +93,8 @@ void stars(Canvas& g,int x,int y,int earned) {
 
 void drawMenu(Canvas& g,const Controls& ui) {
     g.rect({0,0,Width,Height},navy);
-    if (ui.page==Page::About) {
-        drawAbout(g);
+    if (ui.page==Page::About || ui.page==Page::Help) {
+        drawAbout(g,ui.page);
         return;
     }
     if (ui.page==Page::Career) {

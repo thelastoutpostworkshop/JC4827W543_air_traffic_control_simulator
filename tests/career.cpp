@@ -103,6 +103,15 @@ void screenFlow() {
     }
     advance(15000);
     assert(display.changed.count()==0 && panel==about && !ui.elapsed() && !ui.savePending);
+    assert(touch(AboutHelp)==Action::Menu && ui.page==Page::Help);
+    const Pixels help=panel;
+    assert(help!=about && help!=home);
+    for (Box background : {AboutHelp,AboutHome,LakeTab,StartHome,PracticeHome,HomeJet,Box{369,154,2,2}}) {
+        assert(touch(background)==Action::None && ui.page==Page::Help && panel==help);
+    }
+    advance(15000);
+    assert(display.changed.count()==0 && panel==help && !ui.elapsed() && !ui.savePending);
+    assert(touch(AboutBack)==Action::Menu && ui.page==Page::About && panel==about);
     assert(touch(AboutBack)==Action::Menu && panel==home);
     assert(touch(HomeJet)==Action::Intro && ui.homeMs==0 && panel==opening);
     advance(IntroMs-1);
@@ -116,6 +125,8 @@ void screenFlow() {
     assert(touch(HomeJet)==Action::Intro);
     advance(375);
     assert(touch(AboutHome)==Action::Menu && ui.homeMs==IntroMs && panel==about);
+    assert(touch(AboutHelp)==Action::Menu && ui.choice==3 && panel==help);
+    assert(touch(AboutBack)==Action::Menu && ui.choice==3 && panel==about);
     assert(touch(AboutBack)==Action::Menu && ui.page==Page::Home && ui.choice==3 && ui.com.muted);
     assert(touch(HomeJet)==Action::Intro);
     constexpr uint32_t frames=(IntroMs+66)/67;

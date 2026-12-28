@@ -1,5 +1,6 @@
 #include "Menu.h"
 #include "AboutAssets.h"
+#include "../BuildConfig.h"
 #include "../Version.h"
 
 namespace atc {
@@ -39,23 +40,38 @@ void portrait(Canvas& g) {
     }
 }
 
-void website(Canvas& g) {
-    using namespace about;
-    constexpr int modules=sizeof(Website)/sizeof(Website[0]);
-    constexpr int scale=2,margin=4*scale,side=modules*scale+2*margin;
+// Fit whole pixels per module, including four clear modules on each side.
+template<int maxSide,int modules>
+void qr(Canvas& g,const uint64_t (&rows)[modules]) {
+    constexpr int scale=maxSide/(modules+8),margin=4*scale,side=(modules+8)*scale;
+    static_assert(scale>=2 && modules<=64);
     constexpr int x=Width-side-14,y=Height-side-14;
-    static_assert(x>=376 && y>=164);
     g.roundRect({x,y,side,side},5,rgb(0xffffff));
     for (int j=0;j<modules;++j)
         for (int i=0;i<modules;++i)
-            if ((Website[j]>>i)&1u)
+            if ((rows[j]>>i)&1u)
                 g.rect({x+margin+i*scale,y+margin+j*scale,scale,scale},rgb(0x000000));
+}
+
+void help(Canvas& g) {
+    g.text(15,91,"Scan to open GitHub",Font::Title,mint);
+    g.line(220,85,258,85,mint,2);
+    g.line(252,79,258,85,mint,2);
+    g.line(252,91,258,85,mint,2);
+    g.text(15,119,"Read the guide or open an issue",Font::Body,white);
+    g.text(15,141,"to get help, report a problem",Font::Body,white);
+    g.text(15,163,"or suggest an improvement.",Font::Body,white);
+
+    g.roundRect({14,187,251,71},9,surface);
+    g.text(27,214,"Tower Control " ATC_VERSION,Font::Bold,white);
+    g.text(27,239,ATC_RESISTIVE?"JC4827W543R  /  Resistive":"JC4827W543C  /  Capacitive",Font::Body,soft);
+    qr<184>(g,about::Help);
 }
 } // namespace
 
-void drawAbout(Canvas& g) {
+void drawAbout(Canvas& g,Page page) {
     workshop(g);
-    g.text(59,32,"The Last Outpost Workshop",Font::Title,white);
+    g.text(59,32,page==Page::Help?"Help & feedback":"The Last Outpost Workshop",Font::Title,white);
     g.roundRect(AboutBack,8,surface);
     g.line(401,21,395,27,mint,2);
     g.line(395,27,401,33,mint,2);
@@ -63,6 +79,10 @@ void drawAbout(Canvas& g) {
     g.rect({14,53,452,1},border);
     g.rect({14,53,67,2},mint);
 
+    if (page==Page::Help) {
+        help(g);
+        return;
+    }
     portrait(g);
     g.text(184,80,"From props to programming",Font::Title,mint);
     g.text(184,105,"I started coding to bring my Star Wars",Font::Body,white);
@@ -74,12 +94,13 @@ void drawAbout(Canvas& g) {
     g.line(338,194,363,194,mint,2);
     g.line(357,188,363,194,mint,2);
     g.line(357,200,363,194,mint,2);
-    website(g);
+    qr<90>(g,about::Website);
 
-    g.rect({14,228,350,1},border);
-    for (int i=0;i<3;++i) g.line(17+i*6,253,23+i*6,243,mint,3);
-    g.text(45,254,"Tower Control",Font::Title,white);
-    constexpr char version[]="Version " ATC_VERSION;
-    g.text(364-g.measure(version,Font::Bold),253,version,Font::Bold,mint);
+    g.text(15,239,"Tower Control",Font::Title,white);
+    g.text(15,259,"Version " ATC_VERSION,Font::Bold,mint);
+    g.roundRect(AboutHelp,8,mint);
+    g.text(197,249,"Help & feedback",Font::Bold,surface);
+    g.line(345,238,351,244,surface,2);
+    g.line(351,244,345,250,surface,2);
 }
 } // namespace atc

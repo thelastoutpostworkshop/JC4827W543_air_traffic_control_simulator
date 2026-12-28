@@ -14,9 +14,19 @@ At startup the airliner climbs over the tower to a five-second melody. The ESP32
 
 ## About the Workshop
 
-Tap **About** beside **Career** on Home to see the Workshop portrait and the exact version of Tower Control running on your display. **Back** restores your selected airport and time of day. The page works offline. Scanning its QR code with a phone opens [Maker Tools](https://thelastoutpostworkshop.github.io/makertools/) on the phone.
+Tap **About** beside **Career** on Home to see the Workshop portrait and your installed version. The QR code on this screen opens [Maker Tools](https://thelastoutpostworkshop.github.io/makertools/).
 
-![The Workshop portrait, Tower Control version and Maker Tools QR code](docs/about.png)
+Tap **Help & feedback** to see the QR code for [Tower Control on GitHub](https://github.com/thelastoutpostworkshop/JC4827W543_air_traffic_control_simulator).
+
+Scan it with your phone to read the guide, ask for help or suggest an improvement.
+
+When reporting a problem, include the version and touchscreen model shown beside the code.
+
+Both screens work offline. Your phone needs internet access to open the links. **Back** returns to About, then Home, keeping your airport and time of day.
+
+| About | Help & feedback |
+| --- | --- |
+| ![Workshop portrait, firmware version and Maker Tools code](docs/about.png) | ![Tower Control project QR code, firmware version and touchscreen model](docs/help.png) |
 
 ## First flight
 

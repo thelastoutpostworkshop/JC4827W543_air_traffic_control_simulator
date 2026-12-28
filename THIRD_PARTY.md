@@ -14,7 +14,7 @@ The [MIT license](LICENSE) covers the original simulator code. The third-party c
 
 The JC4827W543R pin assignments and initial landscape mapping follow [ChassaB’s board measurements](https://github.com/thelastoutpostworkshop/JC4827W543_AnimatedGIF/issues/5#issuecomment-4910543809). The input filter and calibration flow are adapted from the Workshop’s [Traffic Jam](https://github.com/thelastoutpostworkshop/JC4827W543-traffic-jam) project.
 
-The About page uses the [Workshop portrait](https://thelastoutpostworkshop.github.io/portrait.png) and a QR code for [Maker Tools](https://thelastoutpostworkshop.github.io/makertools/). The checked-in RGB565 and QR tables work offline. Regeneration with `python tools/make_about.py path/to/portrait.png` requires FFmpeg and OpenCV on the development computer.
+The About page uses the [Workshop portrait](https://thelastoutpostworkshop.github.io/portrait.png) and a QR code for [Maker Tools](https://thelastoutpostworkshop.github.io/makertools/). Help & feedback has a separate code for [Tower Control on GitHub](https://github.com/thelastoutpostworkshop/JC4827W543_air_traffic_control_simulator). The checked-in RGB565 and QR tables work offline. Regeneration with `python tools/make_about.py path/to/portrait.png` requires FFmpeg and OpenCV on the development computer.
 
 The radio bank and optional microSD pack contain speech generated with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) and [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx). The model and runtime are used for asset generation only.
 

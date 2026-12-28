@@ -249,7 +249,8 @@ void RadarApp::logStats(uint32_t now) {
         Serial.printf("[test] targets passed %d/5\n",target_);
     } else if (ui_.page!=Page::Radar) {
         Serial.printf("[menu] %s %s %s best=%d stars=%d shifts=%lu saved=%d heap=%lu psram=%lu draw+send=%.1f ms max=%.1f ms\n",
-            ui_.page==Page::Home?"Home":ui_.page==Page::About?"About":"Career",
+            ui_.page==Page::Home?"Home":ui_.page==Page::About?"About":
+            ui_.page==Page::Help?"Help":"Career",
             airportName(ui_.choice),shiftName(ui_.choice),
             ui_.career.best[ui_.choice],ui_.career.total(),(unsigned long)ui_.career.shifts,
             int(ui_.storageOK),(unsigned long)ESP.getFreeHeap(),(unsigned long)ESP.getFreePsram(),

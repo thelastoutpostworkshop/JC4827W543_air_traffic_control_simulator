@@ -407,9 +407,15 @@ Action Controls::menuPress(int x,int y) {
         homeMs=0;
         return Action::Intro;
     }
-    if (page==Page::Career || page==Page::About) {
-        const Box back=page==Page::About?AboutBack:CareerBack;
-        if (!back.contains(x,y)) return Action::None;
+    if (page==Page::Help) {
+        if (!AboutBack.contains(x,y)) return Action::None;
+        page=Page::About;
+    } else if (page==Page::About) {
+        if (AboutHelp.contains(x,y)) page=Page::Help;
+        else if (AboutBack.contains(x,y)) page=Page::Home;
+        else return Action::None;
+    } else if (page==Page::Career) {
+        if (!CareerBack.contains(x,y)) return Action::None;
         page=Page::Home;
     } else if (PortTab.contains(x,y)) choice%=2;
     else if (LakeTab.contains(x,y)) choice=2+choice%2;
