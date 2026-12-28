@@ -1,5 +1,13 @@
 # Tower Control release notes
 
+## 1.0.2
+
+Open **About** on the Home screen and tap **Help & feedback**. The new QR code opens Tower Control on GitHub, where you can read the guide, report a problem or suggest an improvement.
+
+The screen shows your firmware version and touchscreen model so you can include both in a report. The original QR code on About still opens Maker Tools. Going back keeps your selected airport and time of day.
+
+Choose the JC4827W543C build for GT911 capacitive touch or the JC4827W543R build for XPT2046 resistive touch. The resistive controls have passed desktop simulation and still need testing on a physical R board.
+
 ## 1.0.1
 
 Tower Control now includes separate firmware for the JC4827W543C with GT911 capacitive touch and the JC4827W543R with XPT2046 resistive touch. Check the C or R marking or the touch option on your order before installing.

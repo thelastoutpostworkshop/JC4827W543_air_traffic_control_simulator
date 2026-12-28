@@ -2,6 +2,7 @@
   "id": "tower-control",
   "name": "Tower Control",
   "category": "Games",
+  "youtubeUrl": "https://youtu.be/bZQpbYaPCFQ",
   "description": "Guide seven flights through a three-minute shift at Port Alder or Lake Haven. Manage runway traffic, respond to emergencies and hear ten offline voices on your touchscreen.",
   "repository": "thelastoutpostworkshop/JC4827W543_air_traffic_control_simulator",
   "board": {

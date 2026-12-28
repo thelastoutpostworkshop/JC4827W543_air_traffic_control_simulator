@@ -1,6 +1,6 @@
 # Installing Tower Control
 
-**Match the firmware to your touchscreen.** Check the C or R suffix on the board or the touch option under Color on your order. Use the matching folder in the Tower Control 1.0.1 ZIP.
+**Match the firmware to your touchscreen.** Check the C or R suffix on the board or the touch option under Color on your order. Use the matching folder in the Tower Control firmware ZIP.
 
 | Board | Touch option | Controller | Folder |
 | --- | --- | --- | --- |
