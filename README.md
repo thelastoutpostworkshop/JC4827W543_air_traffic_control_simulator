@@ -1,6 +1,7 @@
 # Tower Control
-<a href="https://www.buymeacoffee.com/thelastoutpostworkshop" target="_blank">
-<img src="https://cdn.buymeacoffee.com/buttons/v2/default-orange.png" alt="Buy Me A Coffee" width="200"></a><br>
+
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy_Me_a_Coffee-FFDD00?logo=buymeacoffee&logoColor=black)](https://www.buymeacoffee.com/thelastoutpostworkshop) [![Donate via PayPal](https://img.shields.io/badge/Donate_via_PayPal-003087?logo=paypal&logoColor=white)](https://www.paypal.com/donate/?hosted_button_id=GF3QFYJ2BX9SA)
+
 **1.0.2** · [Upload the firmware to your board](https://thelastoutpostworkshop.github.io/firmware/)
 
 Choose the [build profile](#build-for-the-display) that matches your touchscreen. **JC4827W543C** uses GT911 capacitive touch. **JC4827W543R** uses XPT2046 resistive touch. The [firmware ZIP](INSTALL.md#install-the-prebuilt-firmware) contains a separate folder for each board.
